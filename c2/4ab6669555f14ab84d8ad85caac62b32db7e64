@@ -1,0 +1,89 @@
+src/server/middleware.js
+  a64b608007b7c1c8 3-5,124,129-138,145
+src/webui/auth.js
+  a64b608007b7c1c8 25,32
+src/account-manager/storage.js
+  a64b608007b7c1c8 7,9-10,130-134,168-170,174
+src/server/routes-messages.js
+  a64b608007b7c1c8 72-79,85-87,107,109,291,294
+docs/configuration.md
+  a64b608007b7c1c8 12,15-16,25-38,97-98
+src/server/routes-health.js
+  a64b608007b7c1c8 7,20-23
+src/account-manager/index.js
+  a64b608007b7c1c8 121-122,143,181-182,440-444
+public/views/logs.html
+  a64b608007b7c1c8 157
+bin/cli.js
+  a64b608007b7c1c8 6,91-95,317,336,339-340,342,344,352
+tests/test-security-commands.cjs
+  a64b608007b7c1c8 1-177
+src/webui/routes/oauth.js
+  a64b608007b7c1c8 8-10,15-44,52-55,57-58,60,73,78-82,87,94-96,102,111-114,116,118,134-135,137-138,141-150,159
+tests/frontend/test-frontend-all.cjs
+  a64b608007b7c1c8 8,32
+src/api-keys/storage.js
+  a64b608007b7c1c8 12,14-15,113-117,132-133
+src/index.js
+  a64b608007b7c1c8 55,124,151
+src/cli/accounts.js
+  a64b608007b7c1c8 18-20,134-137,157-161
+src/format/request-converter.js
+  a64b608007b7c1c8 200,202,479,481,519
+tests/test-security-auth.cjs
+  a64b608007b7c1c8 1-239
+tests/test-security-logs-config.cjs
+  a64b608007b7c1c8 1-220
+src/webui/routes/claude.js
+  a64b608007b7c1c8 6,19,23,32,39,48-49,60,71,86,95,99,103,113-115,127,139,148,160,169,178
+src/utils/server-presets.js
+  a64b608007b7c1c8 30-31,42-44,94-96,186-188,223
+src/config.js
+  a64b608007b7c1c8 144-148,152-154,162,174,193,201-202,212,233,235-237
+src/auth/oauth.js
+  a64b608007b7c1c8 159,187-188,190,193-200,206-213,225-227,231-234,239-240,257,265-269,279,316,322,327
+src/utils/proxy.js
+  a64b608007b7c1c8 31-33
+src/cloudcode/sse-streamer.js
+  a64b608007b7c1c8 172-173
+src/server/routes-misc.js
+  a64b608007b7c1c8 8,64
+src/utils/version-detector.js
+  a64b608007b7c1c8 1,235-241
+src/webui/session.js
+  a64b608007b7c1c8 43-47
+src/server/routes-openai.js
+  a64b608007b7c1c8 101-105,107-109,129,131
+package.json
+  a64b608007b7c1c8 29
+src/server/parse-error.js
+  a64b608007b7c1c8 15,36-37,57,65
+src/utils/claude-config.js
+  a64b608007b7c1c8 18-85,129,131-132,135-136,138-139,141,143,151,153-154,157-158,160-166,168-170,198-202,207,230,245,272
+tests/test-security-accounts.cjs
+  a64b608007b7c1c8 1-284
+.github/workflows/publish.yml
+  a64b608007b7c1c8 24-35
+config.example.json
+  a64b608007b7c1c8 15,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "c24ab6669555f14ab84d8ad85caac62b32db7e64",
+  "prompts": {
+    "a64b608007b7c1c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9162c66c-3bf9-4202-8914-0450bfd06d29",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 1390,
+      "total_deletions": 492,
+      "accepted_lines": 1381,
+      "overriden_lines": 0
+    }
+  }
+}
