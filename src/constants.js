@@ -318,6 +318,7 @@ export const OAUTH_CONFIG = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || defaultClientSecret,
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
+    revokeUrl: 'https://oauth2.googleapis.com/revoke',
     userInfoUrl: 'https://www.googleapis.com/oauth2/v1/userinfo',
     callbackPort: OAUTH_CALLBACK_PORT,
     callbackFallbackPorts: OAUTH_CALLBACK_FALLBACK_PORTS,

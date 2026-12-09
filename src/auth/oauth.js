@@ -439,6 +439,33 @@ export async function refreshAccessToken(compositeRefresh) {
 }
 
 /**
+ * Revoke a token at Google's OAuth server
+ * Revocation is project-wide: every access/refresh token the account issued to
+ * this OAuth client stops working, the official Antigravity client included.
+ *
+ * @param {string} token - Raw OAuth token (not the composite refresh|project form)
+ * @returns {Promise<void>} Resolves on 200
+ * @throws {Error & {status: number, upstreamBody: string}} Google's status; the body is for server logs only
+ */
+export async function revokeToken(token) {
+    const response = await throttledFetch(OAUTH_CONFIG.revokeUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: new URLSearchParams({ token })
+    });
+
+    if (!response.ok) {
+        // 400 = Google rejected the credential (already revoked, expired, not an OAuth token)
+        const error = new Error(`Token revoke failed: ${response.status}`);
+        error.status = response.status;
+        error.upstreamBody = await response.text();   // logged server-side only, never returned to the client
+        throw error;
+    }
+}
+
+/**
  * Get user email from access token
  *
  * @param {string} accessToken - OAuth access token
@@ -552,6 +579,7 @@ export default {
     startCallbackServer,
     exchangeCode,
     refreshAccessToken,
+    revokeToken,
     getUserEmail,
     discoverProjectId,
     completeOAuthFlow

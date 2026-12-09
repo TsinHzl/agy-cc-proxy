@@ -7,9 +7,11 @@ window.Components = window.Components || {};
 window.Components.accountManager = () => ({
     searchQuery: '',
     deleteTarget: '',
+    revokeTarget: '',
     refreshing: false,
     toggling: false,
     deleting: false,
+    revoking: false,
     reloading: false,
     selectedAccountEmail: '',
     selectedAccountLimits: {},
@@ -194,6 +196,33 @@ window.Components.accountManager = () => ({
                 throw new Error(data.error || store.t('deleteFailed'));
             }
         }, this, 'deleting', { errorMessage: 'Failed to delete account' });
+    },
+
+    confirmRevokeAccount(email) {
+        this.revokeTarget = email;
+        document.getElementById('revoke_account_modal').showModal();
+    },
+
+    async executeRevoke() {
+        const email = this.revokeTarget;
+        return await window.ErrorHandler.withLoading(async () => {
+            const store = Alpine.store('global');
+
+            const { response } = await window.utils.request(
+                `/api/accounts/${encodeURIComponent(email)}/revoke`,
+                { method: 'POST' }
+            );
+
+            const data = await response.json();
+            if (data.status === 'ok') {
+                store.showToast(store.t('revokedAccount', { email: Redact.email(email) }), 'success');
+                Alpine.store('data').fetchData();
+                document.getElementById('revoke_account_modal').close();
+                this.revokeTarget = '';
+            } else {
+                throw new Error(data.error || store.t('revokeFailed'));
+            }
+        }, this, 'revoking', { errorMessage: 'Failed to revoke account' });
     },
 
     async reloadAccounts() {

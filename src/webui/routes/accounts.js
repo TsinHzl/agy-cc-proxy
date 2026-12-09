@@ -6,6 +6,7 @@ import { ACCOUNT_CONFIG_PATH } from '../../constants.js';
 import { loadAccounts, saveAccounts } from '../../account-manager/storage.js';
 import { logger } from '../../utils/logger.js';
 import { getDetailedAccountQuotas, getSubscriptionTier } from '../../cloudcode/index.js';
+import { parseRefreshParts, revokeToken } from '../../auth/oauth.js';
 import { setAccountEnabled, removeAccount, addAccount } from '../account-ops.js';
 
 export function registerAccountRoutes(app, ctx) {
@@ -115,6 +116,59 @@ export function registerAccountRoutes(app, ctx) {
             });
         } catch (error) {
             res.status(500).json({ status: 'error', error: error.message });
+        }
+    });
+
+    /**
+     * POST /api/accounts/:email/revoke - Revoke the account's Google grant, then remove it locally
+     * Irreversible and project-wide: the official Antigravity client loses the grant too.
+     */
+    app.post('/api/accounts/:email/revoke', async (req, res) => {
+        try {
+            const { email } = req.params;
+            const account = accountManager.getAllAccounts().find(a => a.email === email);
+            if (!account) {
+                return res.status(404).json({ status: 'error', error: `Account ${email} not found` });
+            }
+            // The database account is the local Antigravity IDE login.
+            if (account.source === 'database') {
+                return res.status(400).json({ status: 'error', error: 'Cannot revoke an account sourced from the Antigravity database' });
+            }
+
+            // oauth: the composite refresh token's first segment is the real grant token.
+            // manual: the API key is sent as-is; Google answers 400 if it is not revocable.
+            const token = account.refreshToken
+                ? parseRefreshParts(account.refreshToken).refreshToken
+                : account.apiKey;
+            if (!token) {
+                return res.status(400).json({ status: 'error', error: `Account ${email} has no revocable credential` });
+            }
+
+            try {
+                await revokeToken(token);
+            } catch (error) {
+                logger.error('[WebUI] Revoke account error:', error.message, error.upstreamBody || '');
+                // A rejected credential leaves the account untouched; Delete clears it manually.
+                const hint = error.status === 400
+                    ? '. Google rejected the credential (already revoked, expired, or not an OAuth token). The account was left untouched — use Delete to remove it'
+                    : '';
+                return res.status(502).json({ status: 'error', error: `${error.message}${hint}` });
+            }
+
+            accountManager.clearTokenCache(email);
+            accountManager.clearProjectCache(email);
+            await removeAccount(email);
+            await accountManager.reload();
+
+            logger.info(`[WebUI] Account ${email} revoked at Google and removed`);
+
+            res.json({
+                status: 'ok',
+                message: `Account ${email} revoked and removed`
+            });
+        } catch (error) {
+            logger.error('[WebUI] Revoke account error:', error);
+            res.status(500).json({ status: 'error', error: error.message.substring(0, 200) });
         }
     });
 

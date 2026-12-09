@@ -210,6 +210,15 @@
                             <button class="grid size-[28px] place-items-center rounded-[6px] transition-colors"
                                     :class="acc.source === 'database' ? 'cursor-not-allowed text-ink-3 opacity-40' : 'text-ink-3 hover:bg-danger-soft hover:text-danger'"
                                     :disabled="acc.source === 'database'"
+                                    @click="acc.source !== 'database' && confirmRevokeAccount(acc.email)"
+                                    :title="acc.source === 'database' ? $store.global.t('cannotRevokeDatabase') : $store.global.t('revoke')">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                </svg>
+                            </button>
+                            <button class="grid size-[28px] place-items-center rounded-[6px] transition-colors"
+                                    :class="acc.source === 'database' ? 'cursor-not-allowed text-ink-3 opacity-40' : 'text-ink-3 hover:bg-danger-soft hover:text-danger'"
+                                    :disabled="acc.source === 'database'"
                                     @click="acc.source !== 'database' && confirmDeleteAccount(acc.email)"
                                     :title="acc.source === 'database' ? $store.global.t('cannotDeleteDatabase') : $store.global.t('delete')">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -415,6 +424,17 @@
                                     class="grid size-[26px] flex-none place-items-center rounded-[6px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                                     :class="acc.source === 'database' ? 'text-ink-3 opacity-40 cursor-not-allowed' : 'text-ink-3 hover:bg-danger-soft hover:text-danger'"
                                     :disabled="acc.source === 'database'"
+                                    @click="acc.source !== 'database' && confirmRevokeAccount(acc.email)"
+                                    :title="acc.source === 'database' ? $store.global.t('cannotRevokeDatabase') : $store.global.t('revoke')">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                    </svg>
+                                </button>
+                                <button
+                                    class="grid size-[26px] flex-none place-items-center rounded-[6px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                                    :class="acc.source === 'database' ? 'text-ink-3 opacity-40 cursor-not-allowed' : 'text-ink-3 hover:bg-danger-soft hover:text-danger'"
+                                    :disabled="acc.source === 'database'"
                                     @click="acc.source !== 'database' && confirmDeleteAccount(acc.email)"
                                     :title="acc.source === 'database' ? $store.global.t('cannotDeleteDatabase') : $store.global.t('delete')">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -599,6 +619,44 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                     </svg>
                     <span x-text="$store.global.t('confirmDelete')">Confirm Delete</span>
+                </button>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button x-text="$store.global.t('close')">close</button>
+        </form>
+    </dialog>
+
+    <!-- Revoke Account Modal (Google-side grant revocation) -->
+    <dialog id="revoke_account_modal" class="modal">
+        <div class="modal-box bg-surface border border-hairline shadow-pop">
+            <h3 class="font-bold text-lg text-danger flex items-center gap-2">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                </svg>
+                <span x-text="$store.global.t('revoke')">Revoke</span>
+            </h3>
+            <p class="py-4 text-ink-2">
+                <span x-text="$store.global.t('revokePrompt')">Are you sure you want to revoke the Google grant for account</span>
+                <strong class="text-ink font-mono" x-text="Redact.email(revokeTarget)"></strong>?
+            </p>
+            <div class="bg-danger-soft border border-danger-line rounded-[6px] p-3 mb-4">
+                <p class="text-sm text-danger flex items-start gap-2">
+                    <svg class="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <span x-text="$store.global.t('revokeWarning')">Irreversible: every token this account issued to the Antigravity OAuth client stops working, the official Antigravity client is signed out too, and no proxy holding a copy of this credential can use it anymore. The local account entry is removed.</span>
+                </p>
+            </div>
+            <div class="modal-action">
+                <button class="btn btn-action-ghost" onclick="document.getElementById('revoke_account_modal').close()" x-text="$store.global.t('cancel')">
+                    Cancel
+                </button>
+                <button class="btn bg-danger hover:bg-danger border-none text-white"
+                        @click="executeRevoke()"
+                        :disabled="revoking"
+                        :class="{ 'loading': revoking }">
+                    <span x-text="$store.global.t('confirmRevoke')">Confirm Revoke</span>
                 </button>
             </div>
         </div>
