@@ -4,9 +4,10 @@
  * Handles loading and saving account configuration to disk.
  */
 
-import { readFile, writeFile, mkdir, access, rename } from 'fs/promises';
+import { readFile, writeFile, mkdir, access, rename, chmod } from 'fs/promises';
 import { constants as fsConstants } from 'fs';
-import { dirname } from 'path';
+import { dirname, join, resolve as resolvePath } from 'path';
+import { homedir } from 'os';
 import { ACCOUNT_CONFIG_PATH } from '../constants.js';
 import { getAuthStatus } from '../auth/database.js';
 import { logger } from '../utils/logger.js';
@@ -126,8 +127,11 @@ export async function saveAccounts(configPath, accounts, settings, activeIndex) 
     }
 
     try {
-        const dir = dirname(configPath);
-        await mkdir(dir, { recursive: true });
+        const dir = dirname(resolvePath(configPath));
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        if (dir !== homedir() && dir !== join(homedir(), '.config')) {
+            await chmod(dir, 0o700);
+        }
 
         const config = {
             accounts: accounts.map(acc => ({
@@ -161,10 +165,13 @@ export async function saveAccounts(configPath, accounts, settings, activeIndex) 
 
         // Atomic write: write to temp file then rename
         const tmpPath = configPath + '.tmp';
-        await writeFile(tmpPath, json);
+        await writeFile(tmpPath, '', { flag: 'a', mode: 0o600 });
+        await chmod(tmpPath, 0o600);
+        await writeFile(tmpPath, json, { mode: 0o600 });
         await rename(tmpPath, configPath);
     } catch (error) {
         logger.error('[AccountManager] Failed to save config:', error.message);
+        throw error;
     } finally {
         resolve();
     }

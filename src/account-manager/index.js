@@ -118,7 +118,8 @@ export class AccountManager {
      * @returns {boolean} True if all accounts are rate-limited
      */
     isAllRateLimited(modelId = null, allowedEmails = null) {
-        return checkAllRateLimited(this.#filterByAllowedEmails(allowedEmails), modelId);
+        const accounts = this.#filterByAllowedEmails(allowedEmails);
+        return getAvailable(accounts).length > 0 && checkAllRateLimited(accounts, modelId);
     }
 
     /**
@@ -139,14 +140,7 @@ export class AccountManager {
     #filterByAllowedEmails(allowedEmails) {
         if (!Array.isArray(allowedEmails) || allowedEmails.length === 0) return this.#accounts;
         const allowed = new Set(allowedEmails);
-        const filtered = this.#accounts.filter(acc => allowed.has(acc.email));
-        // Unknown emails may mean stale bindings after account deletion/rename;
-        // fall back to unrestricted rather than dead-ending the key.
-        if (filtered.length === 0) {
-            logger.warn(`[AccountManager] API key binding stale (no match for ${allowedEmails.join(', ')}), falling back to unrestricted accounts`);
-            return this.#accounts;
-        }
-        return filtered;
+        return this.#accounts.filter(acc => allowed.has(acc.email));
     }
 
     /**
@@ -184,8 +178,8 @@ export class AccountManager {
      * (Optimistic retry strategy)
      * @returns {void}
      */
-    resetAllRateLimits() {
-        resetLimits(this.#accounts);
+    resetAllRateLimits(allowedEmails = null) {
+        resetLimits(this.#filterByAllowedEmails(allowedEmails));
     }
 
     /**
@@ -443,8 +437,11 @@ export class AccountManager {
      * Save current state to disk (async)
      * @returns {Promise<void>}
      */
-    async saveToDisk() {
-        await saveAccounts(this.#configPath, this.#accounts, this.#settings, this.#currentIndex);
+    saveToDisk() {
+        const saving = saveAccounts(this.#configPath, this.#accounts, this.#settings, this.#currentIndex);
+        // Observe fire-and-forget saves while preserving rejection for awaiting callers.
+        saving.catch(error => logger.error('[AccountManager] Account persistence failed:', error.message));
+        return saving;
     }
 
     /**

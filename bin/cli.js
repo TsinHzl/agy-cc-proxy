@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { readFileSync, writeFileSync, existsSync, unlinkSync, mkdirSync } from 'fs';
-import { spawn, exec } from 'child_process';
+import { spawn, execFile } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -88,7 +88,11 @@ function cleanupPidFile() {
  * Get current port from environment or default
  */
 function getPort() {
-  return process.env.PORT || 12345;
+  const port = process.env.PORT ?? '12345';
+  if (!port || /\D/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535');
+  }
+  return Number(port);
 }
 
 /**
@@ -310,6 +314,7 @@ function showStatus() {
  * Open WebUI in browser
  */
 async function openUI() {
+  const port = getPort();
   // Start server if not running
   if (!isServiceRunning()) {
     console.log('');
@@ -319,7 +324,6 @@ async function openUI() {
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
 
-  const port = getPort();
   const uiUrl = `http://localhost:${port}/`;
 
   console.log('');
@@ -329,13 +333,15 @@ async function openUI() {
   // Open URL in browser based on platform
   const platform = process.platform;
   let openCommand = '';
+  let openArgs = [uiUrl];
 
   if (platform === 'win32') {
-    openCommand = `start ${uiUrl}`;
+    openCommand = 'rundll32.exe';
+    openArgs = ['url.dll,FileProtocolHandler', uiUrl];
   } else if (platform === 'darwin') {
-    openCommand = `open ${uiUrl}`;
+    openCommand = 'open';
   } else if (platform === 'linux') {
-    openCommand = `xdg-open ${uiUrl}`;
+    openCommand = 'xdg-open';
   } else {
     console.error('⚠️  Cannot auto-open browser on this platform');
     console.log(`   Manual URL: ${uiUrl}`);
@@ -343,7 +349,7 @@ async function openUI() {
     return;
   }
 
-  exec(openCommand, (error) => {
+  execFile(openCommand, openArgs, (error) => {
     if (error) {
       console.error('⚠️  Browser launch failed:', error.message);
       console.log(`   Manual URL: ${uiUrl}`);

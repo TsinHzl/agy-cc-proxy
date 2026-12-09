@@ -52,7 +52,7 @@ if (isFallbackEnabled) {
 }
 
 const PORT = process.env.PORT || DEFAULT_PORT;
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
 if (process.env.HOST) {
     logger.info(`[Startup] Using HOST environment variable: ${process.env.HOST}`);
@@ -121,7 +121,7 @@ const server = app.listen(PORT, HOST, () => {
 
     const environmentSection = `║  Environment Variables:                                      ║
 ║    PORT                Server port (default: 12345)          ║
-║    HOST                Bind address (default: 0.0.0.0)       ║
+║    HOST                Bind address (default: 127.0.0.1)     ║
 ║    HTTP_PROXY          Route requests through a proxy        ║
 ║    CLAUDE_CONFIG_PATH  Path to .claude dir (for systemd)     ║
 ║    See README.md for detailed configuration examples         ║`
@@ -148,7 +148,7 @@ ${border}    ${align4(`Storage: ${CONFIG_DIR}`)}${border}
 ║                                                              ║
 ║  Usage with Claude Code:                                     ║
 ${border}    ${align4(`export ANTHROPIC_BASE_URL=http://localhost:${PORT}`)}${border}
-${border}    ${align4(`export ANTHROPIC_API_KEY=${config.apiKey || 'dummy'}`)}${border}
+${border}    ${align4('Set ANTHROPIC_API_KEY from private config.json')}${border}
 ║    claude                                                    ║
 ║                                                              ║
 ║  Add Google accounts:                                        ║

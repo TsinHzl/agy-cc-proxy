@@ -15,6 +15,74 @@ import os from 'os';
 import { logger } from './logger.js';
 import { DEFAULT_PRESETS } from '../constants.js';
 
+const PROXY_ENV_KEYS = Object.freeze([
+    'ANTHROPIC_BASE_URL',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_MODEL',
+    'CLAUDE_CODE_SUBAGENT_MODEL',
+    'ANTHROPIC_DEFAULT_OPUS_MODEL',
+    'ANTHROPIC_DEFAULT_SONNET_MODEL',
+    'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+    'ENABLE_EXPERIMENTAL_MCP_CLI'
+]);
+
+// Shared by config, preset and mode request boundaries; never echo input values.
+export function validateClaudeInput(value, allowedKeys) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
+        Object.keys(value).some(key => !allowedKeys.includes(key))) {
+        throw Object.assign(new Error('Invalid or unsupported Claude configuration fields'), { status: 400 });
+    }
+}
+
+function validateProxyEnv(env) {
+    validateClaudeInput(env, PROXY_ENV_KEYS);
+    for (const [key, value] of Object.entries(env)) {
+        if (typeof value !== 'string') {
+            throw Object.assign(new Error('Claude environment values must be strings'), { status: 400 });
+        }
+        if (key === 'ANTHROPIC_BASE_URL') {
+            let url;
+            try { url = new URL(value); } catch { /* Rejected below without exposing the URL. */ }
+            if (!/^https?:\/\//i.test(value) || !url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+                throw Object.assign(new Error('ANTHROPIC_BASE_URL must be an HTTP(S) URL without credentials'), { status: 400 });
+            }
+        }
+        if (key === 'ENABLE_EXPERIMENTAL_MCP_CLI' && !['true', 'false'].includes(value)) {
+            throw Object.assign(new Error('ENABLE_EXPERIMENTAL_MCP_CLI must be "true" or "false"'), { status: 400 });
+        }
+    }
+    return { ...env };
+}
+
+export function getClaudeProxyConfig(config) {
+    return { env: Object.fromEntries(PROXY_ENV_KEYS
+        .filter(key => Object.prototype.hasOwnProperty.call(config.env || {}, key) && typeof config.env[key] === 'string')
+        .map(key => [key, config.env[key]])) };
+}
+
+async function writePrivateJson(filePath, value) {
+    const dir = path.dirname(path.resolve(filePath));
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    if (dir !== os.homedir() && dir !== path.join(os.homedir(), '.config')) {
+        await fs.chmod(dir, 0o700);
+    }
+    try {
+        await fs.chmod(filePath, 0o600);
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+    }
+    await fs.writeFile(filePath, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 });
+}
+
+function validatePreset(preset) {
+    validateClaudeInput(preset, ['name', 'config']);
+    if (typeof preset.name !== 'string' || !preset.name.trim()) {
+        throw Object.assign(new Error('Preset name is required'), { status: 400 });
+    }
+    return { name: preset.name, config: validateProxyEnv(preset.config) };
+}
+
 /**
  * Get the path to the global Claude CLI settings file.
  *
@@ -58,39 +126,21 @@ export async function readClaudeConfig() {
 
 /**
  * Update the global Claude CLI configuration
- * Performs a deep merge with existing configuration to avoid losing other settings.
+ * Merges only allowlisted proxy environment variables, preserving private settings.
  *
- * @param {Object} updates - The partial configuration to merge in
- * @returns {Promise<Object>} The updated full configuration
+ * @param {Object} updates - Proxy environment updates
+ * @returns {Promise<Object>} The updated proxy configuration
  */
 export async function updateClaudeConfig(updates) {
+    validateClaudeInput(updates, ['env']);
+    const env = validateProxyEnv(updates.env);
     const configPath = getClaudeConfigPath();
-    let currentConfig = {};
-
-    // 1. Read existing config
+    const currentConfig = await readClaudeConfig();
+    const newConfig = { ...currentConfig, env: { ...currentConfig.env, ...env } };
     try {
-        currentConfig = await readClaudeConfig();
-    } catch (error) {
-        // Ignore ENOENT, otherwise rethrow
-        if (error.code !== 'ENOENT') throw error;
-    }
-
-    // 2. Deep merge updates
-    const newConfig = deepMerge(currentConfig, updates);
-
-    // 3. Ensure .claude directory exists
-    const configDir = path.dirname(configPath);
-    try {
-        await fs.mkdir(configDir, { recursive: true });
-    } catch (error) {
-        // Ignore if exists
-    }
-
-    // 4. Write back to file
-    try {
-        await fs.writeFile(configPath, JSON.stringify(newConfig, null, 2), 'utf8');
+        await writePrivateJson(configPath, newConfig);
         logger.info(`[ClaudeConfig] Updated config at ${configPath}`);
-        return newConfig;
+        return getClaudeProxyConfig(newConfig);
     } catch (error) {
         logger.error(`[ClaudeConfig] Failed to write config:`, error.message);
         throw error;
@@ -98,59 +148,30 @@ export async function updateClaudeConfig(updates) {
 }
 
 /**
- * Replace the global Claude CLI configuration entirely
- * Unlike updateClaudeConfig, this replaces the config instead of merging.
+ * Replace only the managed proxy environment, preserving all other CLI settings.
  *
- * @param {Object} config - The new configuration to write
- * @returns {Promise<Object>} The written configuration
+ * @param {Object} config - The replacement proxy environment
+ * @returns {Promise<Object>} The written proxy configuration
  */
 export async function replaceClaudeConfig(config) {
+    validateClaudeInput(config, ['env']);
+    const env = validateProxyEnv(config.env);
     const configPath = getClaudeConfigPath();
-
-    // 1. Ensure .claude directory exists
-    const configDir = path.dirname(configPath);
+    const currentConfig = await readClaudeConfig();
+    const newEnv = { ...currentConfig.env };
+    for (const key of PROXY_ENV_KEYS) delete newEnv[key];
+    Object.assign(newEnv, env);
+    const newConfig = { ...currentConfig };
+    if (Object.keys(newEnv).length) newConfig.env = newEnv;
+    else delete newConfig.env;
     try {
-        await fs.mkdir(configDir, { recursive: true });
-    } catch (error) {
-        // Ignore if exists
-    }
-
-    // 2. Write config directly (no merge)
-    try {
-        await fs.writeFile(configPath, JSON.stringify(config, null, 2), 'utf8');
-        logger.info(`[ClaudeConfig] Replaced config at ${configPath}`);
-        return config;
+        await writePrivateJson(configPath, newConfig);
+        logger.info(`[ClaudeConfig] Replaced proxy config at ${configPath}`);
+        return getClaudeProxyConfig(newConfig);
     } catch (error) {
         logger.error(`[ClaudeConfig] Failed to write config:`, error.message);
         throw error;
     }
-}
-
-/**
- * Simple deep merge for objects
- */
-function deepMerge(target, source) {
-    const output = { ...target };
-
-    if (isObject(target) && isObject(source)) {
-        Object.keys(source).forEach(key => {
-            if (isObject(source[key])) {
-                if (!(key in target)) {
-                    Object.assign(output, { [key]: source[key] });
-                } else {
-                    output[key] = deepMerge(target[key], source[key]);
-                }
-            } else {
-                Object.assign(output, { [key]: source[key] });
-            }
-        });
-    }
-
-    return output;
-}
-
-function isObject(item) {
-    return (item && typeof item === 'object' && !Array.isArray(item));
 }
 
 // ==========================================
@@ -174,14 +195,16 @@ export async function readPresets() {
     const presetsPath = getPresetsPath();
     try {
         const content = await fs.readFile(presetsPath, 'utf8');
-        if (!content.trim()) return DEFAULT_PRESETS;
-        return JSON.parse(content);
+        const presets = content.trim() ? JSON.parse(content) : DEFAULT_PRESETS;
+        if (!Array.isArray(presets)) {
+            throw Object.assign(new Error('Invalid Claude presets'), { status: 400 });
+        }
+        return presets.map(validatePreset);
     } catch (error) {
         if (error.code === 'ENOENT') {
             // Create with defaults
             try {
-                await fs.mkdir(path.dirname(presetsPath), { recursive: true });
-                await fs.writeFile(presetsPath, JSON.stringify(DEFAULT_PRESETS, null, 2), 'utf8');
+                await writePrivateJson(presetsPath, DEFAULT_PRESETS);
                 logger.info(`[ClaudePresets] Created presets file with defaults at ${presetsPath}`);
             } catch (writeError) {
                 logger.warn(`[ClaudePresets] Could not create presets file: ${writeError.message}`);
@@ -204,11 +227,11 @@ export async function readPresets() {
  * @returns {Promise<Array>} Updated array of presets
  */
 export async function savePreset(name, config) {
+    const newPreset = validatePreset({ name, config });
     const presetsPath = getPresetsPath();
     let presets = await readPresets();
 
     const existingIndex = presets.findIndex(p => p.name === name);
-    const newPreset = { name, config: { ...config } };
 
     if (existingIndex >= 0) {
         presets[existingIndex] = newPreset;
@@ -219,8 +242,7 @@ export async function savePreset(name, config) {
     }
 
     try {
-        await fs.mkdir(path.dirname(presetsPath), { recursive: true });
-        await fs.writeFile(presetsPath, JSON.stringify(presets, null, 2), 'utf8');
+        await writePrivateJson(presetsPath, presets);
     } catch (error) {
         logger.error(`[ClaudePresets] Failed to save preset:`, error.message);
         throw error;
@@ -247,7 +269,7 @@ export async function deletePreset(name) {
     }
 
     try {
-        await fs.writeFile(presetsPath, JSON.stringify(presets, null, 2), 'utf8');
+        await writePrivateJson(presetsPath, presets);
         logger.info(`[ClaudePresets] Deleted preset: ${name}`);
     } catch (error) {
         logger.error(`[ClaudePresets] Failed to delete preset:`, error.message);

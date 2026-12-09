@@ -15,8 +15,9 @@
 import '../utils/proxy.js';
 import { createInterface } from 'readline/promises';
 import { stdin, stdout } from 'process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
-import { dirname } from 'path';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, renameSync } from 'fs';
+import { dirname, join, resolve } from 'path';
+import { homedir } from 'os';
 import { spawn } from 'child_process';
 import net from 'net';
 import { ACCOUNT_CONFIG_PATH, DEFAULT_PORT, MAX_ACCOUNTS } from '../constants.js';
@@ -130,9 +131,10 @@ function loadAccounts() {
  */
 function saveAccounts(accounts, settings = {}) {
     try {
-        const dir = dirname(ACCOUNT_CONFIG_PATH);
-        if (!existsSync(dir)) {
-            mkdirSync(dir, { recursive: true });
+        const dir = dirname(resolve(ACCOUNT_CONFIG_PATH));
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        if (dir !== homedir() && dir !== join(homedir(), '.config')) {
+            chmodSync(dir, 0o700);
         }
 
         const config = {
@@ -152,7 +154,11 @@ function saveAccounts(accounts, settings = {}) {
             activeIndex: 0
         };
 
-        writeFileSync(ACCOUNT_CONFIG_PATH, JSON.stringify(config, null, 2));
+        const tmpPath = ACCOUNT_CONFIG_PATH + '.tmp';
+        writeFileSync(tmpPath, '', { flag: 'a', mode: 0o600 });
+        chmodSync(tmpPath, 0o600);
+        writeFileSync(tmpPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+        renameSync(tmpPath, ACCOUNT_CONFIG_PATH);
         console.log(`\n✓ Saved ${accounts.length} account(s) to ${ACCOUNT_CONFIG_PATH}`);
     } catch (error) {
         console.error('Error saving accounts:', error.message);

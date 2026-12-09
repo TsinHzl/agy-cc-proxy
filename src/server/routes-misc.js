@@ -5,6 +5,7 @@
  */
 
 import { listModels } from '../cloudcode/index.js';
+import { getAllowedAccounts } from '../api-keys/manager.js';
 import { forceRefresh } from '../auth/token-extractor.js';
 import { clearAllSignatureCaches } from '../format/signature-cache.js';
 import { logger } from '../utils/logger.js';
@@ -60,7 +61,7 @@ export function registerMiscRoutes(app, ctx) {
     app.get('/v1/models', async (req, res) => {
         try {
             await ensureInitialized();
-            const { account } = accountManager.selectAccount();
+            const { account } = accountManager.selectAccount(null, { allowedEmails: getAllowedAccounts(req._apiKeyId) });
             if (!account) {
                 return res.status(503).json({
                     type: 'error',

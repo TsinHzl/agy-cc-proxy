@@ -141,13 +141,17 @@ const HOME_DIR = os.homedir();
 const CONFIG_DIR = path.join(HOME_DIR, '.config', 'antigravity-proxy');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 
-// Ensure config dir exists
-if (!fs.existsSync(CONFIG_DIR)) {
-    try {
-        fs.mkdirSync(CONFIG_DIR, { recursive: true });
-    } catch (err) {
-        // Ignore
+function secureConfigStorage() {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+    if (process.platform !== 'win32') {
+        fs.chmodSync(CONFIG_DIR, 0o700);
+        if (fs.existsSync(CONFIG_FILE)) fs.chmodSync(CONFIG_FILE, 0o600);
     }
+}
+
+function writeConfig(value) {
+    secureConfigStorage();
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 });
 }
 
 // Load config
@@ -155,6 +159,7 @@ let config = { ...DEFAULT_CONFIG };
 
 function loadConfig() {
     try {
+        secureConfigStorage();
         let isNewConfig = false;
         let needsSave = false;
 
@@ -166,6 +171,7 @@ function loadConfig() {
             // Try looking in current dir for config.json as fallback
             const localConfigPath = path.resolve('config.json');
             if (fs.existsSync(localConfigPath)) {
+                if (process.platform !== 'win32') fs.chmodSync(localConfigPath, 0o600);
                 const fileContent = fs.readFileSync(localConfigPath, 'utf8');
                 const userConfig = JSON.parse(fileContent);
                 config = deepMerge(DEFAULT_CONFIG, userConfig);
@@ -184,7 +190,7 @@ function loadConfig() {
         if (!config.apiKey || typeof config.apiKey !== 'string' || !config.apiKey.trim()) {
             config.apiKey = generateApiKey();
             needsSave = true;
-            logger.info(`[Security] No API key configured. Auto-generated secure API key: ${config.apiKey}`);
+            logger.info('[Security] Generated an API key. Read it from the protected configuration file.');
         }
 
         // Backward compat: debug implies devMode
@@ -192,15 +198,8 @@ function loadConfig() {
 
         // Save immediately if newly created or missing API key
         if (needsSave || isNewConfig) {
-            try {
-                if (!fs.existsSync(CONFIG_DIR)) {
-                    fs.mkdirSync(CONFIG_DIR, { recursive: true });
-                }
-                fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
-                logger.info(`[Config] Configuration saved to ${CONFIG_FILE}`);
-            } catch (saveErr) {
-                logger.error('[Config] Failed to save auto-generated config:', saveErr);
-            }
+            writeConfig(config);
+            logger.info(`[Config] Configuration saved to ${CONFIG_FILE}`);
         }
 
         // Warn if WebUI password is still stored as plaintext (legacy)
@@ -210,6 +209,7 @@ function loadConfig() {
 
     } catch (error) {
         logger.error('[Config] Error loading config:', error);
+        throw error;
     }
 }
 
@@ -230,10 +230,11 @@ export function getPublicConfig() {
 export function saveConfig(updates) {
     try {
         // Apply updates (deep merge to preserve nested configs)
-        config = deepMerge(config, updates);
+        const nextConfig = deepMerge(config, updates);
 
-        // Save to disk
-        fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+        // Publish in-memory changes only after private persistence succeeds.
+        writeConfig(nextConfig);
+        config = nextConfig;
         return true;
     } catch (error) {
         logger.error('[Config] Failed to save config:', error);

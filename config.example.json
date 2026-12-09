@@ -12,10 +12,10 @@
   ],
 
   "apiKey": "",
-  "_apiKey_comment": "Optional API key to protect /v1/* endpoints. Can also use API_KEY env var.",
+  "_apiKey_comment": "模型 API 必须使用 Key。未配置时自动生成并保存，不输出到日志；也可使用 API_KEY 环境变量。",
 
   "webuiPassword": "",
-  "_webuiPassword_comment": "Optional password to protect WebUI. Can also use WEBUI_PASSWORD env var.",
+  "_webuiPassword_comment": "管理功能必须设置密码；留空时禁用受保护管理入口。首次请修改配置文件或设置 WEBUI_PASSWORD 环境变量。",
 
   "port": 12345,
   "debug": false,

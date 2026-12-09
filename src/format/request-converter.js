@@ -197,94 +197,9 @@ export function convertAnthropicToGoogle(anthropicRequest) {
     // "Prompt is too long · automatic compaction failed:
     //  summarization produced empty response".
     const isCompact = isCompactRequest(system, messages);
-    // Debug log so production incidents can verify the detector matched.
-    // Also logs the negative case so we can rule out a missed detection.
-    // Capture up to 6 trailing user-message snippets so we can locate the
-    // compact prompt when CC interleaves its own bookkeeping messages
-    // (e.g. `<total_tokens>...`) after the prompt.
-    // system may be absent (some clients omit it) or a non-string block array;
-    // JSON.stringify(undefined) returns undefined, so guard with ?? ''.
+    // Keep compact diagnostics metadata-only: prompts and tool schemas are private.
     const systemStr = typeof system === 'string' ? system : (JSON.stringify(system) ?? '');
-    const userTextSnippets = (Array.isArray(messages) && messages.length > 0)
-        ? (() => {
-            const out = [];
-            // Walk ALL messages (any role) so we can locate the compact
-            // prompt even if CC put it in an assistant block or interleaved
-            // its bookkeeping messages. Cap at 12 snippets × 250 chars.
-            for (let i = messages.length - 1; i >= 0 && out.length < 12; i--) {
-                const m = messages[i];
-                const c = m?.content;
-                let txt;
-                if (typeof c === 'string') txt = c;
-                else if (Array.isArray(c)) {
-                    txt = (c.find(b => b?.type === 'text')?.text) || '';
-                }
-                out.push(`${m?.role || '?'}[${i}]="${(txt || '').slice(0, 250)}"`);
-            }
-            return out.length ? out.join(' | ') : '(no msgs)';
-        })()
-        : '(no messages)';
-    const roleHistogram = (Array.isArray(messages) && messages.length > 0)
-        ? (() => {
-            const h = {};
-            for (const m of messages) {
-                const r = m?.role || '?';
-                h[r] = (h[r] || 0) + 1;
-            }
-            return Object.entries(h).map(([k, v]) => `${k}=${v}`).join(',');
-        })()
-        : '(empty)';
-    const hasCopyrightAnchor = systemStr.includes('do not reproduce any copyrighted material');
-    const hasClaudeAgentAnchor = systemStr.includes('You are a Claude agent, built on Anthropic');
-    // Reactive-compact signature lives in the LAST user message, not the system
-    // prompt. Scan system + all-message text together so the diagnostic
-    // reflects whether EITHER location contains the signature (production
-    // logs previously only scanned systemStr, masking real matches in messages).
-    // IMPORTANT: the extraction must mirror isCompactRequest()'s scan path —
-    // it walks every text block inside `content` arrays (not just the first
-    // one), because CC splits reactive-compact prompts across multiple
-    // text blocks. Mismatch would reproduce the v2.7.19 false-negative bug.
-    const collectMessageText = (m) => {
-        const c = m?.content;
-        if (typeof c === 'string') return c;
-        if (Array.isArray(c)) return c.filter(b => b?.type === 'text').map(b => b.text || '').join(' ');
-        return '';
-    };
-    const allMessagesText = (Array.isArray(messages) ? messages : []).map(collectMessageText).join(' ');
-    const diagScanText = `${systemStr} ${allMessagesText}`;
-    // Same split-pair logic as isCompactRequest's matchesReactivePrompt — see
-    // tier-1/tier-2 doc comment above. Keeping the diagnostic aligned with
-    // the function prevents "log says false, function says true" gaps.
-    const diagLower = diagScanText.toLowerCase();
-    const hasCritical = diagLower.includes('critical: respond with text only');
-    const hasDetailed = diagLower.includes('create a detailed summary of this conversation');
-    const hasReactivePromptAnchor = (hasCritical && hasDetailed) ||
-                                    (hasCritical && diagLower.includes('do not call any tools')) ||
-                                    (hasDetailed && diagLower.includes('<analysis>') && diagLower.includes('<summary>'));
-    // hasCompactedKeyword stays scoped to systemStr only — scanning all
-    // message text would spam DIAG-DUMP for any conversation that ever
-    // mentioned the word "compacted".
-    const hasCompactedKeyword = systemStr.includes('compacted') || systemStr.includes('Compacted') || systemStr.includes('compaction');
-    // Narrow DIAG-DUMP trigger: only when the request LOOKS like a compact
-    // attempt (system contains "compacted"/"compaction", or there is a
-    // `<system-reminder>` / `<token_count>` tag) but our detector didn't
-    // match. This avoids spamming normal requests.
-    const looksLikeCompact = hasCompactedKeyword || systemStr.includes('<system-reminder>') || systemStr.includes('<token_count>');
-    logger.debug(`[RequestConverter] /compact detection: isCompact=${isCompact} model=${modelName} thinkingBudget(anthropic)=${thinking?.budget_tokens ?? 'unset'} systemLen=${systemStr.length} msgCount=${Array.isArray(messages) ? messages.length : 0} roles=${roleHistogram} hasCopyright=${hasCopyrightAnchor} hasClaudeAgent=${hasClaudeAgentAnchor} hasReactivePrompt=${hasReactivePromptAnchor} hasCompactedKeyword=${hasCompactedKeyword} userSnippets=${userTextSnippets}`);
-    if (!isCompact && looksLikeCompact) {
-        // Targeted DIAG-DUMP — find where the compact prompt lives.
-        const sysHead = systemStr.slice(0, 1500);
-        const sysTail = systemStr.length > 2000 ? systemStr.slice(-800) : '';
-        const msgDump = (Array.isArray(messages) ? messages : []).map((m, idx) => {
-            const c = m?.content;
-            let txt;
-            if (typeof c === 'string') txt = c;
-            else if (Array.isArray(c)) txt = (c.find(b => b?.type === 'text')?.text) || '';
-            else txt = JSON.stringify(c || '');
-            return `m[${idx}|${m?.role}]="${txt.slice(0, 120)}"`;
-        }).join(' || ');
-        logger.debug(`[RequestConverter] DIAG-DUMP sysHead="${sysHead}" sysTail="${sysTail}" allMsgs=${msgDump}`);
-    }
+    logger.debug(`[RequestConverter] /compact detection: isCompact=${isCompact} model=${modelName} thinkingBudget(anthropic)=${thinking?.budget_tokens ?? 'unset'} systemLen=${systemStr.length} msgCount=${Array.isArray(messages) ? messages.length : 0} toolCount=${tools?.length || 0}`);
 
     const googleRequest = {
         contents: [],
@@ -561,9 +476,9 @@ export function convertAnthropicToGoogle(anthropicRequest) {
                 ...googleRequest.toolConfig,
                 include_server_side_tool_invocations: true
             };
-            logger.debug(`[RequestConverter] Enabling Google Search grounding for ${serverTools.length} server tool(s): ${serverTools.map(t => t.name || t.function?.name || t.custom?.name).join(', ')}`);
+            logger.debug(`[RequestConverter] Enabling Google Search grounding for ${serverTools.length} server tool(s)`);
         } else if (deferServerTools) {
-            logger.debug(`[RequestConverter] Deferring ${serverTools.length} server tool(s) (web_search) this turn: v1internal cannot mix built-in tools with ${functionTools.length} functionDeclaration(s) without a 400. functionTools=${functionTools.map(t => t.function?.name || t.name || t.custom?.name).join(', ')}`);
+            logger.debug(`[RequestConverter] Deferring ${serverTools.length} server tool(s) (web_search) this turn: v1internal cannot mix built-in tools with ${functionTools.length} functionDeclaration(s) without a 400`);
         }
 
         if (functionTools.length > 0) {
@@ -601,7 +516,7 @@ export function convertAnthropicToGoogle(anthropicRequest) {
             googleRequest.tools.push({ functionDeclarations });
         }
 
-        logger.debug(`[RequestConverter] Tools: ${JSON.stringify(googleRequest.tools).substring(0, 300)}`);
+        logger.debug(`[RequestConverter] Tools: groups=${googleRequest.tools.length} functions=${functionTools.length} serverTools=${serverTools.length}`);
 
         // For Claude models, set functionCallingConfig.mode = "VALIDATED"
         // This ensures strict parameter validation (matches opencode-antigravity-auth).

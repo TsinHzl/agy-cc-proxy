@@ -98,8 +98,15 @@ export function registerOpenAIRoutes(app, ctx) {
             const modelId = requestedModel;
             anthropicRequest.model = modelId;
 
+            const accountFilter = { allowedEmails: getAllowedAccounts(req._apiKeyId) };
+            if (accountManager.getAvailableAccounts(null, accountFilter.allowedEmails).length === 0) {
+                return sendOpenAIError(res, 503, 'api_error', 'No accounts available');
+            }
+
             // `auto` is a virtual alias served by the chain wrapper, not a Cloud Code model.
-            const { account: validationAccount } = accountManager.selectAccount();
+            const { account: validationAccount } = useAutoModel
+                ? { account: null }
+                : accountManager.selectAccount(null, accountFilter);
             if (validationAccount && !useAutoModel) {
                 const token = await accountManager.getTokenForAccount(validationAccount);
                 const projectId = validationAccount.subscription?.projectId || null;
@@ -119,12 +126,10 @@ export function registerOpenAIRoutes(app, ctx) {
 
             // Auto resolves per-chain-model inside the wrapper; a global reset here would also
             // defeat the single-flight probe registry.
-            if (!useAutoModel && accountManager.isAllRateLimited(modelId)) {
+            if (!useAutoModel && accountManager.isAllRateLimited(modelId, accountFilter.allowedEmails)) {
                 logger.warn(`[OpenAI] All accounts rate-limited for ${modelId}. Resetting state for optimistic retry.`);
-                accountManager.resetAllRateLimits();
+                accountManager.resetAllRateLimits(accountFilter.allowedEmails);
             }
-
-            const accountFilter = { allowedEmails: getAllowedAccounts(req._apiKeyId) };
 
             logger.info(`[OpenAI] Request for model: ${anthropicRequest.model}, stream: ${!!anthropicRequest.stream}`);
 

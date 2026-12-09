@@ -156,7 +156,7 @@ export function extractCodeFromInput(input) {
  * @param {string} host - Host to bind to
  * @returns {Promise<number>} Resolves with port on success, rejects on error
  */
-function tryBindPort(server, port, host = '0.0.0.0') {
+function tryBindPort(server, port, host = '127.0.0.1') {
     return new Promise((resolve, reject) => {
         const onError = (err) => {
             server.removeListener('listening', onSuccess);
@@ -184,17 +184,33 @@ function tryBindPort(server, port, host = '0.0.0.0') {
 export function startCallbackServer(expectedState, timeoutMs = 120000) {
     let server = null;
     let timeoutId = null;
-    let isAborted = false;
+    let settled = false;
+    let finish;
     let actualPort = OAUTH_CONFIG.callbackPort;
-    const host = process.env.HOST || '0.0.0.0';
+    const host = '127.0.0.1';
 
     const promise = new Promise(async (resolve, reject) => {
+        finish = (error, code) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutId);
+            if (server) server.close();
+            if (error) reject(error);
+            else resolve(code);
+        };
         // Build list of ports to try: primary + fallbacks
         const portsToTry = [OAUTH_CONFIG.callbackPort, ...(OAUTH_CONFIG.callbackFallbackPorts || [])];
         const errors = [];
 
         server = http.createServer((req, res) => {
-            const url = new URL(req.url, `http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+            let url;
+            try {
+                url = new URL(req.url, `http://${host}:${actualPort}`);
+            } catch {
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('Invalid callback URL');
+                return;
+            }
 
             if (url.pathname !== '/oauth-callback') {
                 res.writeHead(404);
@@ -206,54 +222,22 @@ export function startCallbackServer(expectedState, timeoutMs = 120000) {
             const state = url.searchParams.get('state');
             const error = url.searchParams.get('error');
 
-            if (error) {
-                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end(`
-                    <html>
-                    <head><meta charset="UTF-8"><title>Authentication Failed</title></head>
-                    <body style="font-family: system-ui; padding: 40px; text-align: center;">
-                        <h1 style="color: #dc3545;">❌ Authentication Failed</h1>
-                        <p>Error: ${error}</p>
-                        <p>You can close this window.</p>
-                    </body>
-                    </html>
-                `);
-                server.close();
-                reject(new Error(`OAuth error: ${error}`));
+            if (state !== expectedState) {
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('State mismatch');
                 return;
             }
 
-            if (state !== expectedState) {
-                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end(`
-                    <html>
-                    <head><meta charset="UTF-8"><title>Authentication Failed</title></head>
-                    <body style="font-family: system-ui; padding: 40px; text-align: center;">
-                        <h1 style="color: #dc3545;">❌ Authentication Failed</h1>
-                        <p>State mismatch - possible CSRF attack.</p>
-                        <p>You can close this window.</p>
-                    </body>
-                    </html>
-                `);
-                server.close();
-                reject(new Error('State mismatch'));
+            if (error) {
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('OAuth authorization failed. You can close this window.');
+                finish(new Error('OAuth authorization failed'));
                 return;
             }
 
             if (!code) {
-                res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end(`
-                    <html>
-                    <head><meta charset="UTF-8"><title>Authentication Failed</title></head>
-                    <body style="font-family: system-ui; padding: 40px; text-align: center;">
-                        <h1 style="color: #dc3545;">❌ Authentication Failed</h1>
-                        <p>No authorization code received.</p>
-                        <p>You can close this window.</p>
-                    </body>
-                    </html>
-                `);
-                server.close();
-                reject(new Error('No authorization code'));
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('No authorization code received');
                 return;
             }
 
@@ -270,8 +254,7 @@ export function startCallbackServer(expectedState, timeoutMs = 120000) {
                 </html>
             `);
 
-            server.close();
-            resolve(code);
+            finish(null, code);
         });
 
         // Try ports with fallback logic (issue #176 - Windows EACCES fix)
@@ -279,7 +262,11 @@ export function startCallbackServer(expectedState, timeoutMs = 120000) {
         for (const port of portsToTry) {
             try {
                 await tryBindPort(server, port, host);
-                actualPort = port;
+                if (settled) {
+                    server.close();
+                    return;
+                }
+                actualPort = server.address().port;
                 boundSuccessfully = true;
 
                 if (port !== OAUTH_CONFIG.callbackPort) {
@@ -289,6 +276,7 @@ export function startCallbackServer(expectedState, timeoutMs = 120000) {
                 }
                 break;
             } catch (err) {
+                if (settled) return;
                 const errMsg = err.code === 'EACCES'
                     ? `Permission denied on port ${port}`
                     : err.code === 'EADDRINUSE'
@@ -325,31 +313,18 @@ Option 4: Exclude port from reservation (run as Administrator)
                 errorMsg += `\n\nTry setting a custom port: OAUTH_CALLBACK_PORT=3456`;
             }
 
-            reject(new Error(errorMsg));
+            finish(new Error(errorMsg));
             return;
         }
 
         // Timeout after specified duration
         timeoutId = setTimeout(() => {
-            if (!isAborted) {
-                server.close();
-                reject(new Error('OAuth callback timeout - no response received'));
-            }
+            finish(new Error('OAuth callback timeout - no response received'));
         }, timeoutMs);
     });
 
     // Abort function to clean up server when manual completion happens
-    const abort = () => {
-        if (isAborted) return;
-        isAborted = true;
-        if (timeoutId) {
-            clearTimeout(timeoutId);
-        }
-        if (server) {
-            server.close();
-            logger.info('[OAuth] Callback server aborted (manual completion)');
-        }
-    };
+    const abort = () => finish(new Error('OAuth callback aborted'));
 
     // Get actual port (useful when fallback is used)
     const getPort = () => actualPort;

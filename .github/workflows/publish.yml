@@ -21,7 +21,18 @@ jobs:
         run: npm ci
 
       - name: Update version from release tag
-        run: npm version ${{ github.event.release.tag_name }} --no-git-tag-version --allow-same-version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'child_process';
+          const tag = process.env.RELEASE_TAG || '';
+          const versionPattern = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
+          if (tag !== tag.trim() || !versionPattern.test(tag)) {
+            throw new Error('Invalid release tag: expected v?MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]');
+          }
+          execFileSync('npm', ['version', tag, '--no-git-tag-version', '--allow-same-version'], { stdio: 'inherit' });
+          NODE
 
       - name: Publish to npm
         run: npm publish

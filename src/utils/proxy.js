@@ -28,9 +28,9 @@ export function initProxy() {
     try {
         const proxyAgent = new ProxyAgent(proxyUrl);
         setGlobalDispatcher(proxyAgent);
-        logger.info(`[Proxy] Using proxy: ${proxyUrl}`);
-    } catch (error) {
-        logger.error(`[Proxy] Failed to configure proxy: ${error.message}`);
+        logger.info(`[Proxy] Using proxy: ${new URL(proxyUrl).origin}`);
+    } catch {
+        logger.error('[Proxy] Failed to configure proxy; check proxy URL and credentials');
     }
 }
 

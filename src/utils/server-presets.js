@@ -27,6 +27,8 @@ export function getServerPresetsPath() {
 export async function readServerPresets() {
     const presetsPath = getServerPresetsPath();
     try {
+        await fs.chmod(path.dirname(presetsPath), 0o700);
+        await fs.chmod(presetsPath, 0o600);
         const content = await fs.readFile(presetsPath, 'utf8');
         if (!content.trim()) return DEFAULT_SERVER_PRESETS;
         const userPresets = JSON.parse(content);
@@ -37,8 +39,9 @@ export async function readServerPresets() {
     } catch (error) {
         if (error.code === 'ENOENT') {
             try {
-                await fs.mkdir(path.dirname(presetsPath), { recursive: true });
-                await fs.writeFile(presetsPath, JSON.stringify(DEFAULT_SERVER_PRESETS, null, 2), 'utf8');
+                await fs.mkdir(path.dirname(presetsPath), { recursive: true, mode: 0o700 });
+                await fs.chmod(path.dirname(presetsPath), 0o700);
+                await fs.writeFile(presetsPath, JSON.stringify(DEFAULT_SERVER_PRESETS, null, 2), { encoding: 'utf8', mode: 0o600 });
                 logger.info(`[ServerPresets] Created presets file with defaults at ${presetsPath}`);
             } catch (writeError) {
                 logger.warn(`[ServerPresets] Could not create presets file: ${writeError.message}`);
@@ -88,8 +91,9 @@ export async function saveServerPreset(name, config, description) {
     }
 
     try {
-        await fs.mkdir(path.dirname(presetsPath), { recursive: true });
-        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), 'utf8');
+        await fs.mkdir(path.dirname(presetsPath), { recursive: true, mode: 0o700 });
+        await fs.chmod(path.dirname(presetsPath), 0o700);
+        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), { encoding: 'utf8', mode: 0o600 });
     } catch (error) {
         logger.error(`[ServerPresets] Failed to save preset:`, error.message);
         throw error;
@@ -179,8 +183,9 @@ export async function updateServerPreset(currentName, updates) {
     const hasNameChange = updates.name && updates.name !== currentName;
 
     try {
-        await fs.mkdir(path.dirname(presetsPath), { recursive: true });
-        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), 'utf8');
+        await fs.mkdir(path.dirname(presetsPath), { recursive: true, mode: 0o700 });
+        await fs.chmod(path.dirname(presetsPath), 0o700);
+        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), { encoding: 'utf8', mode: 0o600 });
         logger.info(`[ServerPresets] Updated preset${hasConfigChange ? ' config' : ' metadata'}: ${currentName}${hasNameChange ? ` → ${updates.name}` : ''}`);
     } catch (error) {
         logger.error(`[ServerPresets] Failed to update preset:`, error.message);
@@ -215,7 +220,7 @@ export async function deleteServerPreset(name) {
     }
 
     try {
-        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), 'utf8');
+        await fs.writeFile(presetsPath, JSON.stringify(allPresets, null, 2), { encoding: 'utf8', mode: 0o600 });
         logger.info(`[ServerPresets] Deleted preset: ${name}`);
     } catch (error) {
         logger.error(`[ServerPresets] Failed to delete preset:`, error.message);

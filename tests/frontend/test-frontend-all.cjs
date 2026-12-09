@@ -5,7 +5,7 @@
  * Run: node tests/frontend/test-frontend-all.cjs
  */
 
-const { execSync, spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const path = require('path');
 
 const testFiles = [
@@ -29,7 +29,7 @@ async function runTests() {
         console.log('─'.repeat(60));
 
         try {
-            const output = execSync(`node "${testPath}"`, {
+            const output = execFileSync(process.execPath, [testPath], {
                 encoding: 'utf8',
                 stdio: ['pipe', 'pipe', 'pipe']
             });

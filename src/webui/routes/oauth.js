@@ -5,11 +5,43 @@
  */
 
 import { logger } from '../../utils/logger.js';
-import { getAuthorizationUrl, completeOAuthFlow, startCallbackServer } from '../../auth/oauth.js';
+import { getAuthorizationUrl, extractCodeFromInput, completeOAuthFlow, startCallbackServer } from '../../auth/oauth.js';
+import { config } from '../../config.js';
+import { parseCookies, isSessionTokenValid } from '../session.js';
 import { addAccount } from '../account-ops.js';
 
 export function registerOAuthRoutes(app, ctx) {
     const { pendingOAuthFlows, accountManager } = ctx;
+    const flowTtlMs = 10 * 60 * 1000;
+
+    const isFlowValid = (flow) => config.webuiPassword &&
+        pendingOAuthFlows.get(flow.state) === flow &&
+        Date.now() - flow.timestamp < flowTtlMs &&
+        isSessionTokenValid(flow.sessionToken);
+
+    async function finishFlow(flow, code, manual = false) {
+        if (!isFlowValid(flow) || flow.completing) {
+            throw new Error('OAuth flow expired, already claimed, or session invalid');
+        }
+        // Claim synchronously before any await; abort rejection must not remove this flow.
+        flow.completing = true;
+        flow.abortServer();
+        try {
+            const accountData = await completeOAuthFlow(code, flow.verifier);
+            if (!isFlowValid(flow)) throw new Error('OAuth flow or session expired');
+            await addAccount({
+                email: accountData.email,
+                refreshToken: accountData.refreshToken,
+                ...(manual ? { projectId: accountData.projectId } : {}),
+                source: 'oauth'
+            });
+            await accountManager.reload();
+            logger.success(`[WebUI] Account ${accountData.email} added successfully`);
+            return accountData;
+        } finally {
+            pendingOAuthFlows.delete(flow.state);
+        }
+    }
 
     /**
      * GET /api/auth/url - Get OAuth URL to start the flow
@@ -17,12 +49,15 @@ export function registerOAuthRoutes(app, ctx) {
      * to match Google OAuth Console's authorized redirect URIs
      */
     app.get('/api/auth/url', async (req, res) => {
+        const sessionToken = parseCookies(req).webui_session;
+        if (!config.webuiPassword || !isSessionTokenValid(sessionToken)) {
+            return res.status(401).json({ status: 'error', error: 'Unauthorized' });
+        }
         try {
-            // Clean up old flows (> 10 mins)
-            const now = Date.now();
-            for (const [key, val] of pendingOAuthFlows.entries()) {
-                if (now - val.timestamp > 10 * 60 * 1000) {
+            for (const [key, flow] of pendingOAuthFlows.entries()) {
+                if (!isFlowValid(flow)) {
                     pendingOAuthFlows.delete(key);
+                    flow.abortServer();
                 }
             }
 
@@ -35,52 +70,36 @@ export function registerOAuthRoutes(app, ctx) {
             const { promise: serverPromise, abort: abortServer } = startCallbackServer(state, 120000); // 2 min timeout
 
             // Store the flow data
-            pendingOAuthFlows.set(state, {
+            const flow = {
                 serverPromise,
                 abortServer,
                 verifier,
                 state,
-                timestamp: Date.now()
-            });
+                sessionToken,
+                timestamp: Date.now(),
+                completing: false
+            };
+            pendingOAuthFlows.set(state, flow);
 
             // Start async handler for the OAuth callback
             serverPromise
-                .then(async (code) => {
-                    try {
-                        logger.info('[WebUI] Received OAuth callback, completing flow...');
-                        const accountData = await completeOAuthFlow(code, verifier);
-
-                        // Add or update the account
-                        // Note: Don't set projectId here - it will be discovered and stored
-                        // in the refresh token via getProjectForAccount() on first use
-                        await addAccount({
-                            email: accountData.email,
-                            refreshToken: accountData.refreshToken,
-                            source: 'oauth'
-                        });
-
-                        // Reload AccountManager to pick up the new account
-                        await accountManager.reload();
-
-                        logger.success(`[WebUI] Account ${accountData.email} added successfully`);
-                    } catch (err) {
-                        logger.error('[WebUI] OAuth flow completion error:', err);
-                    } finally {
-                        pendingOAuthFlows.delete(state);
-                    }
+                .then((code) => {
+                    if (!flow.completing) return finishFlow(flow, code);
                 })
                 .catch((err) => {
                     // Only log if not aborted (manual completion causes this)
                     if (!err.message?.includes('aborted')) {
                         logger.error('[WebUI] OAuth callback server error:', err);
                     }
-                    pendingOAuthFlows.delete(state);
+                    if (!flow.completing && pendingOAuthFlows.get(state) === flow) {
+                        pendingOAuthFlows.delete(state);
+                    }
                 });
 
             res.json({ status: 'ok', url, state });
         } catch (error) {
             logger.error('[WebUI] Error generating auth URL:', error);
-            res.status(500).json({ status: 'error', error: error.message });
+            res.status(500).json({ status: 'error', error: 'Unable to start OAuth flow' });
         }
     });
 
@@ -89,10 +108,14 @@ export function registerOAuthRoutes(app, ctx) {
      * Used when auto-callback cannot reach the local server
      */
     app.post('/api/auth/complete', async (req, res) => {
+        const sessionToken = parseCookies(req).webui_session;
+        if (!config.webuiPassword || !isSessionTokenValid(sessionToken)) {
+            return res.status(401).json({ status: 'error', error: 'Unauthorized' });
+        }
         try {
-            const { callbackInput, state } = req.body;
+            const { callbackInput, state } = req.body || {};
 
-            if (!callbackInput || !state) {
+            if (typeof callbackInput !== 'string' || !callbackInput.trim() || typeof state !== 'string' || !state) {
                 return res.status(400).json({
                     status: 'error',
                     error: 'Missing callbackInput or state'
@@ -108,35 +131,23 @@ export function registerOAuthRoutes(app, ctx) {
                 });
             }
 
-            const { verifier, abortServer } = flowData;
-
-            // Extract code from input (URL or raw code)
-            const { extractCodeFromInput, completeOAuthFlow } = await import('../../auth/oauth.js');
-            const { code } = extractCodeFromInput(callbackInput);
-
-            // Complete the OAuth flow
-            const accountData = await completeOAuthFlow(code, verifier);
-
-            // Add or update the account
-            await addAccount({
-                email: accountData.email,
-                refreshToken: accountData.refreshToken,
-                projectId: accountData.projectId,
-                source: 'oauth'
-            });
-
-            // Reload AccountManager to pick up the new account
-            await accountManager.reload();
-
-            // Abort the callback server since manual completion succeeded
-            if (abortServer) {
-                abortServer();
+            if (flowData.sessionToken !== sessionToken) {
+                return res.status(403).json({ status: 'error', error: 'OAuth flow belongs to another session' });
+            }
+            if (!isFlowValid(flowData) || flowData.completing) {
+                return res.status(409).json({ status: 'error', error: 'OAuth flow expired or already claimed' });
             }
 
-            // Clean up
-            pendingOAuthFlows.delete(state);
-
-            logger.success(`[WebUI] Account ${accountData.email} added via manual callback`);
+            let code;
+            try {
+                const parsed = extractCodeFromInput(callbackInput);
+                if (parsed.state !== null && parsed.state !== state) throw new Error('State mismatch');
+                if (/^https?:\/\//.test(callbackInput.trim()) && parsed.state !== state) throw new Error('Missing state');
+                code = parsed.code;
+            } catch {
+                return res.status(400).json({ status: 'error', error: 'Invalid OAuth callback input or state' });
+            }
+            const accountData = await finishFlow(flowData, code, true);
 
             res.json({
                 status: 'ok',
@@ -145,7 +156,7 @@ export function registerOAuthRoutes(app, ctx) {
             });
         } catch (error) {
             logger.error('[WebUI] Manual OAuth completion error:', error);
-            res.status(500).json({ status: 'error', error: error.message });
+            res.status(500).json({ status: 'error', error: 'Unable to complete OAuth flow' });
         }
     });
 

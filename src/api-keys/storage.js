@@ -9,9 +9,10 @@
  * JSON validation before write, tmp+rename atomic replace).
  */
 
-import { readFile, writeFile, mkdir, access, rename } from 'fs/promises';
+import { readFile, writeFile, mkdir, access, rename, chmod } from 'fs/promises';
 import { constants as fsConstants } from 'fs';
-import { dirname } from 'path';
+import { dirname, join, resolve as resolvePath } from 'path';
+import { homedir } from 'os';
 import { API_KEYS_PATH } from '../constants.js';
 import { logger } from '../utils/logger.js';
 
@@ -109,8 +110,11 @@ export async function saveApiKeys(state, keysPath = API_KEYS_PATH) {
     }
 
     try {
-        const dir = dirname(keysPath);
-        await mkdir(dir, { recursive: true });
+        const dir = dirname(resolvePath(keysPath));
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        if (dir !== homedir() && dir !== join(homedir(), '.config')) {
+            await chmod(dir, 0o700);
+        }
 
         const payload = {
             version: state.version || 1,
@@ -125,6 +129,8 @@ export async function saveApiKeys(state, keysPath = API_KEYS_PATH) {
         // Atomic write: write to temp file then rename.
         // 0o600: file holds plaintext key secrets, restrict to owner only.
         const tmpPath = keysPath + '.tmp';
+        await writeFile(tmpPath, '', { flag: 'a', mode: 0o600 });
+        await chmod(tmpPath, 0o600);
         await writeFile(tmpPath, json, { mode: 0o600 });
         await rename(tmpPath, keysPath);
     } catch (error) {

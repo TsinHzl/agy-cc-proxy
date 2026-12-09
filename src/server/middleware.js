@@ -1,8 +1,8 @@
 /**
  * Core middleware registration (moved verbatim from src/server.js).
- * Registers middleware in the original order: cors, body parser, optional
- * request-body dump diagnostics, trust proxy, /v1 access logging, /v1 API key
- * auth, usage stats middleware, usage log init, and the silent handler for
+ * Registers cors, body parser, trust proxy, /v1 access logging, /v1 API key
+ * auth, optional authenticated request-body dumps, usage stats middleware,
+ * usage log init, and the silent handler for
  * Claude Code CLI heartbeat requests.
  */
 
@@ -102,28 +102,6 @@ export function registerCoreMiddleware(app) {
     app.use(cors());
     app.use(express.json({ limit: REQUEST_BODY_LIMIT }));
 
-    // Request body dump switch (diagnostics, default OFF — zero overhead when unset).
-    // Enable with ANTIGRAVITY_DUMP_REQUEST_BODY=1 to write each /v1/messages body
-    // to /tmp/agy-dump/<timestamp>-<seq>-<model>.json for upstream 429 debugging.
-    const DUMP_REQUEST_BODY = process.env.ANTIGRAVITY_DUMP_REQUEST_BODY === '1';
-    if (DUMP_REQUEST_BODY) {
-        let dumpSeq = 0;
-        const dumpDir = '/tmp/agy-dump';
-        fs.mkdirSync(dumpDir, { recursive: true });
-        app.use('/v1/messages', (req, res, next) => {
-            if (req.method !== 'POST') return next();
-            try {
-                const seq = String(++dumpSeq).padStart(4, '0');
-                const model = String(req.body?.model || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
-                const file = `${dumpDir}/${Date.now()}-${seq}-${model}.json`;
-                fs.writeFileSync(file, JSON.stringify(req.body, null, 2));
-            } catch (err) {
-                logger.warn(`[Dump] Failed to dump request body: ${err.message}`);
-            }
-            next();
-        });
-    }
-
     // Trust proxy headers (for X-Forwarded-For behind reverse proxies)
     app.set('trust proxy', true);
 
@@ -139,6 +117,38 @@ export function registerCoreMiddleware(app) {
 
     // API Key authentication for /v1/* endpoints (shared apiKeyAuth middleware)
     app.use('/v1', apiKeyAuth);
+
+    // Request body dump switch (diagnostics, default OFF — zero overhead when unset).
+    // Enable with ANTIGRAVITY_DUMP_REQUEST_BODY=1 to write each /v1/messages body
+    // to /tmp/agy-dump/<timestamp>-<seq>-<model>.json for upstream 429 debugging.
+    // Dumps contain unredacted prompts and tool data; enable only for local diagnostics.
+    const DUMP_REQUEST_BODY = process.env.ANTIGRAVITY_DUMP_REQUEST_BODY === '1';
+    if (DUMP_REQUEST_BODY) {
+        let dumpSeq = 0;
+        const dumpDir = '/tmp/agy-dump';
+        fs.mkdirSync(dumpDir, { recursive: true, mode: 0o700 });
+        const dumpStat = fs.lstatSync(dumpDir);
+        if (!dumpStat.isDirectory() || (process.getuid && dumpStat.uid !== process.getuid())) {
+            throw new Error('Request dump directory must be owned by the current user and not be a symlink');
+        }
+        fs.chmodSync(dumpDir, 0o700);
+        for (const entry of fs.readdirSync(dumpDir, { withFileTypes: true })) {
+            if (entry.isFile()) fs.chmodSync(`${dumpDir}/${entry.name}`, 0o600);
+        }
+        logger.warn('[Dump] Unredacted request-body dumps enabled; files contain sensitive prompts and tool data');
+        app.use('/v1/messages', (req, res, next) => {
+            if (req.method !== 'POST') return next();
+            try {
+                const seq = String(++dumpSeq).padStart(4, '0');
+                const model = String(req.body?.model || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
+                const file = `${dumpDir}/${Date.now()}-${seq}-${model}.json`;
+                fs.writeFileSync(file, JSON.stringify(req.body, null, 2), { mode: 0o600, flag: 'wx' });
+            } catch (err) {
+                logger.warn(`[Dump] Failed to dump request body: ${err.message}`);
+            }
+            next();
+        });
+    }
 
     // Setup usage statistics middleware
     usageStats.setupMiddleware(app);

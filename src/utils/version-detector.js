@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execSync, execFileSync } from 'child_process';
 import { platform, homedir } from 'os';
 import { join } from 'path';
 import { existsSync, readFileSync } from 'fs';
@@ -232,8 +232,13 @@ function getVersionWindows() {
 
         for (const exePath of possiblePaths) {
             if (existsSync(exePath)) {
-                const cmd = `powershell -Command "(Get-Item '${exePath}').VersionInfo.FileVersion"`;
-                const version = execSync(cmd, { encoding: 'utf8' }).trim();
+                const version = execFileSync('powershell', [
+                    '-NoProfile', '-NonInteractive', '-Command',
+                    '(Get-Item -LiteralPath $env:ANTIGRAVITY_VERSION_EXE).VersionInfo.FileVersion'
+                ], {
+                    encoding: 'utf8',
+                    env: { ...process.env, ANTIGRAVITY_VERSION_EXE: exePath }
+                }).trim();
                 const match = version.match(/^(\d+\.\d+\.\d+)/);
                 if (match) return match[1];
             }

@@ -12,7 +12,7 @@ import { MAX_RESET_CAP_MS } from '../cloudcode/rate-limit-parser.js';
 export function parseError(error) {
     let errorType = 'api_error';
     let statusCode = 500;
-    let errorMessage = error.message;
+    let errorMessage = 'An internal error occurred. Please try again later.';
     let retryAfterMs = null;
 
     if (error.message.includes('401') || error.message.includes('UNAUTHENTICATED')) {
@@ -33,7 +33,8 @@ export function parseError(error) {
         // Model ids contain dots (e.g. gemini-3.8-flash-tiered) — match lazily up to
         // the sentence-ending dot (followed by whitespace or end), not the first dot.
         const modelMatch = error.message.match(/Rate limited on (.+?)\.(?:\s|$)/) || error.message.match(/"model":\s*"([^"]+)"/);
-        const model = modelMatch ? modelMatch[1] : 'the model';
+        const model = modelMatch && /^(?:claude|gemini)-[a-zA-Z0-9._-]{1,100}$/.test(modelMatch[1])
+            ? modelMatch[1] : 'the model';
 
         if (resetMatch) {
             errorMessage = `RESOURCE_EXHAUSTED: You have exhausted your capacity on ${model}. Quota will reset after ${resetMatch[1]}.`;
@@ -53,8 +54,7 @@ export function parseError(error) {
     } else if (error.message.includes('invalid_request_error') || error.message.includes('INVALID_ARGUMENT')) {
         errorType = 'invalid_request_error';
         statusCode = 400;
-        const msgMatch = error.message.match(/"message":"([^"]+)"/);
-        if (msgMatch) errorMessage = msgMatch[1];
+        errorMessage = 'Invalid request. Check the request parameters.';
     } else if (error.message.includes('All endpoints failed')) {
         errorType = 'api_error';
         statusCode = 503;
@@ -62,7 +62,7 @@ export function parseError(error) {
     } else if (error.message.includes('PERMISSION_DENIED')) {
         errorType = 'permission_error';
         statusCode = 403;
-        errorMessage = errorMessage;
+        errorMessage = 'Permission denied by the upstream service.';
     }
 
     return { errorType, statusCode, errorMessage, retryAfterMs };

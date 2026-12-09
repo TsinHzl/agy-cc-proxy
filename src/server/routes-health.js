@@ -4,6 +4,7 @@
 
 import { getModelQuotas, getDetailedAccountQuotas, getSubscriptionTier } from '../cloudcode/index.js';
 import { config } from '../config.js';
+import { isSessionValid } from '../webui/session.js';
 import { formatDuration } from '../utils/helpers.js';
 import { logger } from '../utils/logger.js';
 import usageStats from '../modules/usage-stats.js';
@@ -16,6 +17,10 @@ export function registerHealthRoutes(app, ctx) {
      * Returns status of all accounts including rate limits and model quotas
      */
     app.get('/health', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!config.webuiPassword || !isSessionValid(req)) {
+            return res.json({ status: 'ok' });
+        }
         try {
             await ensureInitialized();
             const start = Date.now();

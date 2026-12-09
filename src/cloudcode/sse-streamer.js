@@ -169,7 +169,8 @@ export async function* streamSSEResponse(
                         hasText: p.text !== undefined,
                         textLen: p.text !== undefined ? String(p.text).length : undefined,
                         fcName: p.functionCall?.name,
-                        fcArgs: p.functionCall?.args ? JSON.stringify(p.functionCall.args).slice(0, 120) : undefined,
+                        fcArgsType: p.functionCall ? typeof p.functionCall.args : undefined,
+                        fcArgsLen: p.functionCall ? (JSON.stringify(p.functionCall.args) || '').length : undefined,
                         gmKeys: p.groundingMetadata ? Object.keys(p.groundingMetadata).join('+') : undefined,
                         hasEntry: p.groundingMetadata?.searchEntryPoint ? 1 : undefined,
                         otherKeys: Object.keys(p).filter(k => !['thought', 'text', 'functionCall', 'groundingMetadata', 'thoughtSignature', 'inlineData'].includes(k)).join(',') || undefined

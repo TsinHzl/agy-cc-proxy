@@ -40,7 +40,11 @@ export function parseCookies(req) {
 
 /** Validate a session token from the request cookie. Returns true if valid. */
 export function isSessionValid(req) {
-    const token = parseCookies(req).webui_session;
+    return isSessionTokenValid(parseCookies(req).webui_session);
+}
+
+/** Validate a captured token against the live session store. */
+export function isSessionTokenValid(token) {
     if (!token) return false;
     const entry = sessions.get(token);
     if (!entry) return false;

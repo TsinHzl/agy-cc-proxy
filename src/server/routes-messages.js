@@ -69,12 +69,22 @@ export function registerMessagesRoutes(app, ctx) {
 
             const modelId = requestedModel;
 
+            const accountFilter = { allowedEmails: getAllowedAccounts(req._apiKeyId) };
+            if (accountManager.getAvailableAccounts(null, accountFilter.allowedEmails).length === 0) {
+                return res.status(503).json({
+                    type: 'error',
+                    error: { type: 'api_error', message: 'No accounts available' }
+                });
+            }
+
             // Validate and resolve model ID before processing.
             // resolveModel auto-maps unknown Claude/Gemini model names (e.g. standard Anthropic
             // client defaults like claude-opus-4-5) to the closest available Google Cloud Code model,
             // preventing INVALID_ARGUMENT errors for remote clients that haven't configured model env vars.
             // `auto` is a virtual alias served by the chain wrapper, not a Cloud Code model.
-            const { account: validationAccount } = accountManager.selectAccount();
+            const { account: validationAccount } = useAutoModel
+                ? { account: null }
+                : accountManager.selectAccount(null, accountFilter);
             if (validationAccount && !useAutoModel) {
                 const token = await accountManager.getTokenForAccount(validationAccount);
                 const projectId = validationAccount.subscription?.projectId || null;
@@ -94,9 +104,9 @@ export function registerMessagesRoutes(app, ctx) {
             // If we have some available accounts, we try them first.
             // Auto resolves per-chain-model inside the wrapper; a global reset here would
             // also defeat the single-flight probe registry.
-            if (!useAutoModel && accountManager.isAllRateLimited(modelId)) {
+            if (!useAutoModel && accountManager.isAllRateLimited(modelId, accountFilter.allowedEmails)) {
                 logger.warn(`[Server] All accounts rate-limited for ${modelId}. Resetting state for optimistic retry.`);
-                accountManager.resetAllRateLimits();
+                accountManager.resetAllRateLimits(accountFilter.allowedEmails);
             }
 
             // Validate required fields
@@ -157,7 +167,6 @@ export function registerMessagesRoutes(app, ctx) {
                 let usageTimeToFirstToken = null;
                 // Actual model that produced the response (differs from `auto` after a switch).
                 let resolvedModel = modelId;
-                const accountFilter = { allowedEmails: getAllowedAccounts(req._apiKeyId) };
 
                 try {
                     // Initialize the generator
@@ -275,15 +284,14 @@ export function registerMessagesRoutes(app, ctx) {
             } else {
                 // Handle non-streaming response
                 const nonStreamStartTime = Date.now();
-                const nonStreamAccountFilter = { allowedEmails: getAllowedAccounts(req._apiKeyId) };
                 const emitUnsignedThinking = config.thinkingAsText === true && isClaudeCodeUserAgent(req.get('user-agent'));
                 // Actual model that produced the response (differs from `auto` after a switch).
                 let resolvedModel = modelId;
                 const response = useAutoModel
-                    ? await sendMessageAuto(request, accountManager, nonStreamAccountFilter, { emitUnsignedThinking }, {
+                    ? await sendMessageAuto(request, accountManager, accountFilter, { emitUnsignedThinking }, {
                         onModelResolved: (m) => { resolvedModel = m; }
                     })
-                    : await sendMessage(request, accountManager, fallbackEnabled, nonStreamAccountFilter, {
+                    : await sendMessage(request, accountManager, fallbackEnabled, accountFilter, {
                         emitUnsignedThinking
                     });
                 res.json(response);
