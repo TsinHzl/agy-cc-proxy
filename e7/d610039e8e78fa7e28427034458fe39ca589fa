@@ -1,0 +1,43 @@
+public/js/components/account-manager.js
+  b9ac7f79c106aa52 10,14,201-227
+src/webui/routes/accounts.js
+  b9ac7f79c106aa52 9,123-174
+public/js/translations/tr.js
+  b9ac7f79c106aa52 55-61
+public/js/translations/pt.js
+  b9ac7f79c106aa52 56-62
+src/auth/oauth.js
+  b9ac7f79c106aa52 442-467,582
+public/js/translations/zh.js
+  b9ac7f79c106aa52 55-61
+public/js/translations/en.js
+  b9ac7f79c106aa52 56-62
+public/js/translations/id.js
+  b9ac7f79c106aa52 71-77
+src/constants.js
+  b9ac7f79c106aa52 321
+public/views/accounts.html
+  b9ac7f79c106aa52 213-218,427-433,630-667
+tests/test-revoke-token.cjs
+  b9ac7f79c106aa52 1-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "e7d610039e8e78fa7e28427034458fe39ca589fa",
+  "prompts": {
+    "b9ac7f79c106aa52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eeec7582-b6e6-4acf-b937-01779ac7848a",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 321,
+      "total_deletions": 8,
+      "accepted_lines": 313,
+      "overriden_lines": 0
+    }
+  }
+}
