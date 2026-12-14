@@ -206,15 +206,23 @@
                             <span class="truncate"
                                 x-text="connectionStatus === 'connected' ? $store.global.t('online') : (connectionStatus === 'disconnected' ? $store.global.t('offline') : $store.global.t('connecting'))"></span>
                         </div>
-                        <button type="button"
-                            class="inline-flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[7px] border border-hairline bg-surface text-ink-2 shadow-hair transition-colors hover:bg-surface-3 hover:text-ink disabled:opacity-50"
-                            @click="fetchData" :disabled="loading" :title="$store.global.t('refreshData')" aria-label="Refresh data">
-                            <svg class="w-[15px] h-[15px]" :class="{'animate-spin': loading}" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                        </button>
+                        <div class="flex shrink-0 items-center gap-1.5">
+                            <button type="button"
+                                class="inline-flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[7px] border border-hairline bg-surface text-ink-2 shadow-hair transition-colors hover:bg-surface-3 hover:text-ink"
+                                @click="$store.global.setLang($store.global.lang === 'zh' ? 'en' : 'zh')"
+                                :title="$store.global.t('language')" aria-label="Switch language">
+                                <span class="font-mono text-[10.5px] font-semibold" x-text="$store.global.lang === 'zh' ? '中' : 'EN'"></span>
+                            </button>
+                            <button type="button"
+                                class="inline-flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[7px] border border-hairline bg-surface text-ink-2 shadow-hair transition-colors hover:bg-surface-3 hover:text-ink disabled:opacity-50"
+                                @click="fetchData" :disabled="loading" :title="$store.global.t('refreshData')" aria-label="Refresh data">
+                                <svg class="w-[15px] h-[15px]" :class="{'animate-spin': loading}" fill="none" stroke="currentColor"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     <a href="https://github.com/TsinHzl/agy-cc-proxy" target="_blank" rel="noopener noreferrer"
                         class="flex items-center gap-1.5 text-[10.5px] text-ink-3 transition-colors hover:text-brand">
