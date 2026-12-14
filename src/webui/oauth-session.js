@@ -13,6 +13,7 @@ import crypto from 'crypto';
 import http from 'http';
 import { OAUTH_CALLBACK_PATH, OAUTH_SESSION_SWEEP_INTERVAL_MS, OAUTH_SESSION_TTL_MS } from '../constants.js';
 import { getAuthorizationUrl } from '../auth/oauth.js';
+import { addAccount } from './account-ops.js';
 import { syncOAuthCredential } from './account-sync.js';
 import { logger } from '../utils/logger.js';
 
@@ -138,6 +139,8 @@ function handleCallback(session, req, res) {
 async function processExchange(session, code) {
     try {
         const account = await syncOAuthCredential({ code, verifier: session.verifier, redirectUri: session.redirectUri });
+        // Persist before the UI can observe `completed`; the reload below is what makes the account dispatchable.
+        await addAccount(account);
         if (session.onAccountAdded) await session.onAccountAdded();
         logger.success(`[WebUI] OAuth account ${account.email} added`);
         setResult(session, 'completed', { email: account.email, warning: account.warning });
