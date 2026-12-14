@@ -538,8 +538,7 @@ window.Components.accountManager = () => ({
             if (percent === 0) {
                 return {
                     trackClass: 'bg-surface-3 text-ink-3 border-hairline',
-                    barClass: 'bg-transparent',
-                    isZero: true
+                    barClass: 'bg-transparent'
                 };
             }
             return {
