@@ -1,0 +1,25 @@
+public/js/translations/zh.js
+  bac7523f7a8f12b5 415-426,428-430,433-434,437-449,451-456
+public/index.html
+  bac7523f7a8f12b5 209-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "54224c1dc6b74a836129a718d05a95a1dcd91e8e",
+  "prompts": {
+    "bac7523f7a8f12b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7509de4-ff68-46fb-a6de-b5c0da5fd42f",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 194,
+      "total_deletions": 76,
+      "accepted_lines": 163,
+      "overriden_lines": 0
+    }
+  }
+}
