@@ -1,0 +1,23 @@
+src/webui/oauth-session.js
+  129f938fecaae4e6 16,142-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "bd2525c43ee6e94ee8dfc6f433d7f5b164ccda6c",
+  "prompts": {
+    "129f938fecaae4e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1f0dee1-16cd-4c96-9726-9881504159c4",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 3,
+      "total_deletions": 0,
+      "accepted_lines": 3,
+      "overriden_lines": 0
+    }
+  }
+}
