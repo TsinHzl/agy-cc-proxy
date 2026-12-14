@@ -323,14 +323,27 @@ export const OAUTH_CONFIG = {
     callbackPort: OAUTH_CALLBACK_PORT,
     callbackFallbackPorts: OAUTH_CALLBACK_FALLBACK_PORTS,
     scopes: [
+        'openid',
         'https://www.googleapis.com/auth/cloud-platform',
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/cclog',
-        'https://www.googleapis.com/auth/experimentsandconfigs'
+        'https://www.googleapis.com/auth/experimentsandconfigs',
+        'https://www.googleapis.com/auth/aicode'
     ]
 };
 export const OAUTH_REDIRECT_URI = `http://localhost:${OAUTH_CONFIG.callbackPort}/oauth-callback`;
+
+// WebUI OAuth sessions: one loopback listener per session on a random port
+// (aligned with codex2api admin/antigravity_oauth.go)
+export const OAUTH_SESSION_TTL_MS = 15 * 60 * 1000;
+export const OAUTH_SESSION_SWEEP_INTERVAL_MS = 60 * 1000;
+export const OAUTH_CALLBACK_PATH = '/oauth-callback';
+
+// Account import limits (aligned with codex2api admin/antigravity_accounts.go)
+export const IMPORT_MAX_ACCOUNTS = 500;
+export const IMPORT_MAX_CONTENT_BYTES = 4 << 20;
+export const IMPORT_SYNC_CONCURRENCY = 4;
 
 // Minimal Antigravity system instruction (from CLIProxyAPI)
 // Only includes the essential identity portion to reduce token usage and improve response quality

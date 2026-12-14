@@ -7,7 +7,8 @@ import { loadAccounts, saveAccounts } from '../../account-manager/storage.js';
 import { logger } from '../../utils/logger.js';
 import { getDetailedAccountQuotas, getSubscriptionTier } from '../../cloudcode/index.js';
 import { parseRefreshParts, revokeToken } from '../../auth/oauth.js';
-import { setAccountEnabled, removeAccount, addAccount } from '../account-ops.js';
+import { setAccountEnabled, removeAccount } from '../account-ops.js';
+import { buildExportDocument, importAccounts } from '../account-import.js';
 
 export function registerAccountRoutes(app, ctx) {
     const { accountManager } = ctx;
@@ -294,29 +295,21 @@ export function registerAccountRoutes(app, ctx) {
     });
 
     /**
-     * GET /api/accounts/export - Export accounts
+     * GET /api/accounts/export - Portable credential documents (aligned with codex2api)
+     * One account → a single document, several → an array. The body is secret-bearing.
      */
     app.get('/api/accounts/export', async (req, res) => {
         try {
             const { accounts } = await loadAccounts(ACCOUNT_CONFIG_PATH);
 
-            // Export only essential fields for portability
-            const exportData = accounts
-                .filter(acc => acc.source !== 'database')
-                .map(acc => {
-                    const essential = { email: acc.email };
-                    // Use snake_case for compatibility
-                    if (acc.refreshToken) {
-                        essential.refresh_token = acc.refreshToken;
-                    }
-                    if (acc.apiKey) {
-                        essential.api_key = acc.apiKey;
-                    }
-                    return essential;
-                });
+            const documents = accounts
+                .filter(acc => acc.source !== 'database' && (acc.refreshToken || acc.apiKey))
+                .map(buildExportDocument);
 
-            // Return plain array for simpler format
-            res.json(exportData);
+            res.setHeader('Cache-Control', 'no-store, max-age=0');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.json(documents.length === 1 ? documents[0] : documents);
         } catch (error) {
             logger.error('[WebUI] Export accounts error:', error);
             res.status(500).json({ status: 'error', error: error.message });
@@ -324,81 +317,30 @@ export function registerAccountRoutes(app, ctx) {
     });
 
     /**
-     * POST /api/accounts/import - Batch import accounts
+     * POST /api/accounts/import - Batch import (aligned with codex2api)
+     * Body: { files?: string[], refresh_tokens?: string[] }. A plain array or
+     * { accounts: [...] } body (the legacy format) is read as a single document.
      */
     app.post('/api/accounts/import', async (req, res) => {
         try {
-            // Support both wrapped format { accounts: [...] } and plain array [...]
-            let importAccounts = req.body;
-            if (req.body.accounts && Array.isArray(req.body.accounts)) {
-                importAccounts = req.body.accounts;
-            }
-
-            if (!Array.isArray(importAccounts) || importAccounts.length === 0) {
+            const body = req.body;
+            const files = Array.isArray(body?.files) ? body.files.filter(c => typeof c === 'string') : [];
+            const refreshTokens = Array.isArray(body?.refresh_tokens) ? body.refresh_tokens.filter(c => typeof c === 'string') : [];
+            if (Array.isArray(body) || Array.isArray(body?.accounts)) files.push(JSON.stringify(body));
+            if (files.length === 0 && refreshTokens.length === 0) {
                 return res.status(400).json({
                     status: 'error',
-                    error: 'accounts must be a non-empty array'
+                    error: 'files or refresh_tokens must be a non-empty array'
                 });
             }
 
-            const results = { added: [], updated: [], failed: [] };
-
-            // Load existing accounts once before the loop
-            const { accounts: existingAccounts } = await loadAccounts(ACCOUNT_CONFIG_PATH);
-            const existingEmails = new Set(existingAccounts.map(a => a.email));
-
-            for (const acc of importAccounts) {
-                try {
-                    // Validate required fields
-                    if (!acc.email) {
-                        results.failed.push({ email: acc.email || 'unknown', reason: 'Missing email' });
-                        continue;
-                    }
-
-                    // Support both snake_case and camelCase
-                    const refreshToken = acc.refresh_token || acc.refreshToken;
-                    const apiKey = acc.api_key || acc.apiKey;
-
-                    // Must have at least one credential
-                    if (!refreshToken && !apiKey) {
-                        results.failed.push({ email: acc.email, reason: 'Missing refresh_token or api_key' });
-                        continue;
-                    }
-
-                    // Check if account already exists
-                    const exists = existingEmails.has(acc.email);
-
-                    // Add account
-                    await addAccount({
-                        email: acc.email,
-                        source: apiKey ? 'manual' : 'oauth',
-                        refreshToken: refreshToken,
-                        apiKey: apiKey
-                    });
-
-                    if (exists) {
-                        results.updated.push(acc.email);
-                    } else {
-                        results.added.push(acc.email);
-                    }
-                } catch (err) {
-                    results.failed.push({ email: acc.email, reason: err.message });
-                }
-            }
-
-            // Reload AccountManager
+            const report = await importAccounts({ files, refreshTokens });
             await accountManager.reload();
 
-            logger.info(`[WebUI] Import complete: ${results.added.length} added, ${results.updated.length} updated, ${results.failed.length} failed`);
-
-            res.json({
-                status: 'ok',
-                results,
-                message: `Imported ${results.added.length + results.updated.length} accounts`
-            });
+            res.json({ status: 'ok', ...report });
         } catch (error) {
             logger.error('[WebUI] Import accounts error:', error);
-            res.status(500).json({ status: 'error', error: error.message });
+            res.status(error.status || 500).json({ status: 'error', error: error.message });
         }
     });
 }

@@ -156,19 +156,8 @@ window.Components.accountManager = () => ({
         }
         // Otherwise fall back to OAuth re-auth
         store.showToast(store.t('reauthenticating', { email: Redact.email(email) }), 'info');
-        try {
-            const urlPath = `/api/auth/url?email=${encodeURIComponent(email)}`;
-            const { response } = await window.utils.request(urlPath, {});
-
-            const data = await response.json();
-            if (data.status === 'ok') {
-                window.open(data.url, 'google_oauth', 'width=600,height=700,scrollbars=yes');
-            } else {
-                store.showToast(data.error || store.t('authUrlFailed'), 'error');
-            }
-        } catch (e) {
-            store.showToast(store.t('authUrlFailed') + ': ' + e.message, 'error');
-        }
+        // The OAuth modal carries the email as login_hint and reports the outcome by polling.
+        Alpine.$data(document.getElementById('add_account_modal')).open(email);
     },
 
     confirmDeleteAccount(email) {
@@ -738,83 +727,142 @@ window.Components.accountManager = () => ({
     },
 
     /**
-     * Export accounts to JSON file
+     * Export accounts as portable credential documents (aligned with codex2api)
      */
     async exportAccounts() {
         const store = Alpine.store('global');
         try {
-            const { response } = await window.utils.request(
-                '/api/accounts/export',
-                {}
-            );
+            const { response } = await window.utils.request('/api/accounts/export', {});
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
             const data = await response.json();
-            // API returns plain array directly
-            if (Array.isArray(data)) {
-                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `antigravity-accounts-${new Date().toISOString().split('T')[0]}.json`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
+            const documents = Array.isArray(data) ? data : [data];
+            const single = documents.length === 1 ? documents[0] : null;
+            const safeEmail = single ? String(single.email || '').replace(/[^A-Za-z0-9@._-]/g, '') : '';
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = safeEmail
+                ? `antigravity-${safeEmail}.json`
+                : `antigravity-accounts-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
 
-                store.showToast(store.t('exportSuccess', { count: data.length }), 'success');
-            } else if (data.error) {
-                throw new Error(data.error);
-            }
+            store.showToast(store.t('exportSuccess', { count: documents.length }), 'success');
         } catch (e) {
             store.showToast(store.t('exportFailed') + ': ' + e.message, 'error');
         }
     },
 
-    /**
-     * Import accounts from JSON file
-     * @param {Event} event - file input change event
-     */
-    async importAccounts(event) {
+    // Import modal (aligned with codex2api AntigravityImportModal)
+    importMode: 'files',
+    importFiles: [],
+    importDragging: false,
+    importTokenText: '',
+    importing: false,
+    importResult: null,
+
+    get importTokens() {
+        return this.importTokenText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    },
+    get importPending() {
+        return this.importMode === 'files' ? this.importFiles.length : this.importTokens.length;
+    },
+    get importTotalBytes() {
+        return this.importFiles.reduce((sum, file) => sum + file.size, 0);
+    },
+    get importProblems() {
+        return (this.importResult?.items || []).filter(item => !item.ok || !item.synced || item.warning || item.error);
+    },
+
+    openImport() {
+        this.importMode = 'files';
+        this.importFiles = [];
+        this.importTokenText = '';
+        this.importResult = null;
+        this.importDragging = false;
+        document.getElementById('import_account_modal').showModal();
+    },
+
+    closeImport() {
+        if (this.importing) return;
+        document.getElementById('import_account_modal').close();
+    },
+
+    async addImportFiles(list) {
         const store = Alpine.store('global');
-        const file = event.target.files?.[0];
-        if (!file) return;
-
+        const picked = Array.from(list).filter(
+            file => file.name.toLowerCase().endsWith('.json') || file.type === 'application/json'
+        );
+        if (picked.length === 0) {
+            store.showToast(store.t('importFilesJsonOnly'), 'error');
+            return;
+        }
         try {
-            const text = await file.text();
-            const importData = JSON.parse(text);
-
-            // Support both plain array and wrapped format
-            const accounts = Array.isArray(importData) ? importData : (importData.accounts || []);
-            if (!Array.isArray(accounts) || accounts.length === 0) {
-                throw new Error('Invalid file format: expected accounts array');
+            // A same-named file replaces the earlier pick instead of stacking a duplicate.
+            const byName = new Map(this.importFiles.map(file => [file.name, file]));
+            for (const file of picked) {
+                byName.set(file.name, { name: file.name, size: file.size, content: await file.text() });
             }
+            this.importFiles = Array.from(byName.values());
+            this.importResult = null;
+        } catch (e) {
+            store.showToast(e.message, 'error');
+        }
+    },
 
-            const { response } = await window.utils.request(
-                '/api/accounts/import',
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(accounts)
-                }
-            );
+    dropImportFiles(event) {
+        this.importDragging = false;
+        if (event.dataTransfer.files?.length) this.addImportFiles(event.dataTransfer.files);
+    },
 
+    formatBytes(bytes) {
+        if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+        if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${bytes} B`;
+    },
+
+    importItemLabel(item) {
+        const source = `#${item.index}${item.sub_index > 1 ? `.${item.sub_index}` : ''}`;
+        return item.email ? `${Redact.email(item.email)} (${source})` : source;
+    },
+
+    importSubmitLabel() {
+        const store = Alpine.store('global');
+        if (this.importing) return store.t('importing');
+        return this.importMode === 'files'
+            ? store.t('importFilesCount', { count: this.importFiles.length })
+            : store.t('importTokensCount', { count: this.importTokens.length });
+    },
+
+    async submitImport() {
+        if (this.importing || this.importPending === 0) return;
+        const store = Alpine.store('global');
+        this.importing = true;
+        this.importResult = null;
+        try {
+            const body = this.importMode === 'files'
+                ? { files: this.importFiles.map(file => file.content) }
+                : { refresh_tokens: this.importTokens };
+            const { response } = await window.utils.request('/api/accounts/import', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
             const data = await response.json();
-            if (data.status === 'ok') {
-                const { added, updated, failed } = data.results;
-                let msg = store.t('importSuccess') + ` ${added.length} added, ${updated.length} updated`;
-                if (failed.length > 0) {
-                    msg += `, ${failed.length} failed`;
-                }
-                store.showToast(msg, failed.length > 0 ? 'info' : 'success');
-                Alpine.store('data').fetchData();
-            } else {
-                throw new Error(data.error || 'Import failed');
-            }
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            this.importResult = data;
+            const needsReview = data.failed > 0 || data.degraded > 0;
+            store.showToast(store.t(needsReview ? 'importReview' : 'importDone', data), needsReview ? 'warning' : 'success');
+            if (!needsReview) document.getElementById('import_account_modal').close();
+            await Alpine.store('data').fetchData();
         } catch (e) {
             store.showToast(store.t('importFailed') + ': ' + e.message, 'error');
         } finally {
-            // Reset file input
-            event.target.value = '';
+            this.importing = false;
         }
     }
 });

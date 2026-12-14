@@ -84,14 +84,6 @@ document.addEventListener('alpine:init', () => {
         // Toast Messages
         toast: null,
 
-        // OAuth Progress
-        oauthProgress: {
-            active: false,
-            current: 0,
-            max: 60,
-            cancel: null
-        },
-
         t(key, params = {}) {
             let str = this.translations[this.lang][key] || key;
             if (typeof str === 'string') {

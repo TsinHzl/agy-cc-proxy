@@ -21,9 +21,6 @@ import { registerStrategyRoutes } from './routes/strategy.js';
 import { registerOAuthRoutes } from './routes/oauth.js';
 import { registerApiKeyRoutes } from './routes/api-keys.js';
 
-// Pending OAuth flows: keyed by state, holding { serverPromise, abortServer, verifier, timestamp }
-const pendingOAuthFlows = new Map();
-
 const packageVersion = getPackageVersion();
 
 /**
@@ -33,7 +30,7 @@ const packageVersion = getPackageVersion();
  * @param {AccountManager} accountManager - Account manager instance
  */
 export function mountWebUI(app, dirname, accountManager) {
-    const ctx = { accountManager, packageVersion, pendingOAuthFlows };
+    const ctx = { accountManager, packageVersion };
 
     // Apply auth middleware
     app.use(createAuthMiddleware());

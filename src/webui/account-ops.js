@@ -45,6 +45,14 @@ export async function removeAccount(email) {
 export async function addAccount(accountData) {
     const { accounts, settings, activeIndex } = await loadAccounts(ACCOUNT_CONFIG_PATH);
 
+    // Identity guard: the same Google subject under another email is the same Google account.
+    if (accountData.googleSub) {
+        const clash = accounts.find(a => a.googleSub === accountData.googleSub && a.email !== accountData.email);
+        if (clash) {
+            throw Object.assign(new Error(`Google account already exists as ${clash.email}`), { status: 409 });
+        }
+    }
+
     // Check if account already exists
     const existingIndex = accounts.findIndex(a => a.email === accountData.email);
     if (existingIndex !== -1) {
@@ -66,7 +74,7 @@ export async function addAccount(accountData) {
         // Add new account
         accounts.push({
             ...accountData,
-            enabled: true,
+            enabled: accountData.enabled !== false,
             isInvalid: false,
             invalidReason: null,
             modelRateLimits: {},

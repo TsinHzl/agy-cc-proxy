@@ -30,6 +30,8 @@ export async function loadAccounts(configPath = ACCOUNT_CONFIG_PATH) {
         const accounts = (config.accounts || []).map(acc => ({
             ...acc,
             lastUsed: acc.lastUsed || null,
+            googleSub: acc.googleSub || null,
+            name: acc.name || null,
             enabled: acc.enabled !== false, // Default to true if not specified
             // Reset invalid flag on startup - give accounts a fresh chance
             // EXCEPT accounts with a verifyUrl — those need user intervention
@@ -137,6 +139,8 @@ export async function saveAccounts(configPath, accounts, settings, activeIndex) 
             accounts: accounts.map(acc => ({
                 email: acc.email,
                 source: acc.source,
+                googleSub: acc.googleSub || undefined,
+                name: acc.name || undefined,
                 enabled: acc.enabled !== false,
                 dbPath: acc.dbPath || null,
                 refreshToken: acc.source === 'oauth' ? acc.refreshToken : undefined,

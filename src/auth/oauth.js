@@ -83,6 +83,7 @@ export function getAuthorizationUrl(options = {}) {
         scope: OAUTH_CONFIG.scopes.join(' '),
         access_type: 'offline',
         prompt: 'consent',
+        include_granted_scopes: 'true',
         code_challenge: challenge,
         code_challenge_method: 'S256',
         state: state
@@ -337,9 +338,10 @@ Option 4: Exclude port from reservation (run as Administrator)
  *
  * @param {string} code - Authorization code from OAuth callback
  * @param {string} verifier - PKCE code verifier
+ * @param {string} [redirectUri] - Redirect URI sent in the authorization request (must match)
  * @returns {Promise<{accessToken: string, refreshToken: string, expiresIn: number}>} OAuth tokens
  */
-export async function exchangeCode(code, verifier) {
+export async function exchangeCode(code, verifier, redirectUri = OAUTH_REDIRECT_URI) {
     const response = await throttledFetch(OAUTH_CONFIG.tokenUrl, {
         method: 'POST',
         headers: {
@@ -351,7 +353,7 @@ export async function exchangeCode(code, verifier) {
             code: code,
             code_verifier: verifier,
             grant_type: 'authorization_code',
-            redirect_uri: OAUTH_REDIRECT_URI
+            redirect_uri: redirectUri
         })
     });
 
@@ -441,12 +443,13 @@ export async function revokeToken(token) {
 }
 
 /**
- * Get user email from access token
+ * Fetch the Google userinfo document behind an access token
  *
  * @param {string} accessToken - OAuth access token
- * @returns {Promise<string>} User's email address
+ * @returns {Promise<Object>} Raw userinfo document
+ * @throws {Error} If userinfo is unreachable
  */
-export async function getUserEmail(accessToken) {
+async function fetchUserInfo(accessToken) {
     const response = await throttledFetch(OAUTH_CONFIG.userInfoUrl, {
         headers: {
             'Authorization': `Bearer ${accessToken}`
@@ -455,12 +458,39 @@ export async function getUserEmail(accessToken) {
 
     if (!response.ok) {
         const errorText = await response.text();
-        logger.error(`[OAuth] getUserEmail failed: ${response.status} ${errorText}`);
+        logger.error(`[OAuth] userinfo failed: ${response.status} ${errorText}`);
         throw new Error(`Failed to get user info: ${response.status}`);
     }
 
-    const userInfo = await response.json();
+    return response.json();
+}
+
+/**
+ * Get user email from access token
+ *
+ * @param {string} accessToken - OAuth access token
+ * @returns {Promise<string>} User's email address
+ */
+export async function getUserEmail(accessToken) {
+    const userInfo = await fetchUserInfo(accessToken);
     return userInfo.email;
+}
+
+/**
+ * Get the verified Google identity behind an access token
+ *
+ * @param {string} accessToken - OAuth access token
+ * @returns {Promise<{sub: string, email: string, name: string|null}>} Subject id, email and display name
+ * @throws {Error} If userinfo is unreachable or does not confirm a verified email
+ */
+export async function getUserProfile(accessToken) {
+    const info = await fetchUserInfo(accessToken);
+    const sub = String(info.id ?? info.sub ?? '').trim();
+    const email = String(info.email ?? '').trim();
+    if (!email) throw new Error('Google user profile has no email');
+    if (!info.verified_email) throw new Error('Google user profile did not confirm a verified email');
+    if (!sub) throw new Error('Google user profile has no subject id');
+    return { sub, email, name: String(info.name ?? '').trim() || null };
 }
 
 /**
@@ -556,6 +586,7 @@ export default {
     refreshAccessToken,
     revokeToken,
     getUserEmail,
+    getUserProfile,
     discoverProjectId,
     completeOAuthFlow
 };
