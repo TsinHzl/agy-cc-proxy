@@ -140,6 +140,7 @@ export function registerOpenAIRoutes(app, ctx) {
                 let usageInputTokens = 0;
                 let usageOutputTokens = 0;
                 let usageCacheReadTokens = 0;
+                let usageThinkingTokens = 0;
                 // Actual model that produced the response (differs from `auto` after a switch).
                 let resolvedModel = modelId;
 
@@ -187,6 +188,7 @@ export function registerOpenAIRoutes(app, ctx) {
                         }
                         if (event.type === 'message_delta' && event.usage) {
                             usageOutputTokens = event.usage.output_tokens || 0;
+                            usageThinkingTokens = event.usage.thinking_tokens || 0;
                         }
                     };
 
@@ -216,6 +218,7 @@ export function registerOpenAIRoutes(app, ctx) {
                         inputTokens: usageInputTokens,
                         outputTokens: usageOutputTokens,
                         cacheReadTokens: usageCacheReadTokens,
+                        thinkingTokens: usageThinkingTokens,
                         totalDuration: (Date.now() - streamStartTime) / 1000,
                         timeToFirstToken: null,
                         streaming: true,
@@ -281,6 +284,7 @@ export function registerOpenAIRoutes(app, ctx) {
                         inputTokens: u.input_tokens || 0,
                         outputTokens: u.output_tokens || 0,
                         cacheReadTokens: u.cache_read_input_tokens || 0,
+                        thinkingTokens: u.thinking_tokens || 0,
                         totalDuration: (Date.now() - nonStreamStartTime) / 1000,
                         timeToFirstToken: null,
                         streaming: false,

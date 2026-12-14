@@ -192,6 +192,11 @@ export function convertGoogleToAnthropic(googleResponse, model, { emitUnsignedTh
             output_tokens: usageMetadata.candidatesTokenCount || 0,
             cache_read_input_tokens: cachedTokens,
             cache_creation_input_tokens: 0,
+            // Reasoning token count for the usage log. The non-streaming path
+            // has no char counter, so only the upstream value is emitted.
+            ...(usageMetadata.thoughtsTokenCount > 0
+                ? { thinking_tokens: usageMetadata.thoughtsTokenCount }
+                : {}),
             ...(webSearchCount > 0 ? { server_tool_use: { web_search_requests: webSearchCount } } : {})
         }
     };

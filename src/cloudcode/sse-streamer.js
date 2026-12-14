@@ -105,6 +105,9 @@ export async function* streamSSEResponse(
     let inputTokens = 0;
     let outputTokens = 0;
     let cacheReadTokens = 0;
+    // Reasoning tokens: upstream Gemini reports thoughtsTokenCount; older
+    // models omit it, so fall back to a chars/4 estimate at emit time.
+    let thoughtsTokens = 0;
     let stopReason = null;
     // [DIAG] Per-block character counters — used post-stream to detect the
     // "summarization produced empty response" failure mode where Gemini emits
@@ -136,6 +139,7 @@ export async function* streamSSEResponse(
                     inputTokens = usage.promptTokenCount || inputTokens;
                     outputTokens = usage.candidatesTokenCount || outputTokens;
                     cacheReadTokens = usage.cachedContentTokenCount || cacheReadTokens;
+                    thoughtsTokens = usage.thoughtsTokenCount || thoughtsTokens;
                 }
 
                 const candidates = innerResponse.candidates || [];
@@ -549,6 +553,12 @@ export async function* streamSSEResponse(
         usage: {
             output_tokens: outputTokens,
             cache_creation_input_tokens: 0,
+            // Non-standard Anthropic field, read only by this proxy's usage
+            // log (SDKs ignore unknown usage keys). Upstream value wins;
+            // otherwise estimate ~4 chars per token from the thinking text.
+            ...(thoughtsTokens > 0
+                ? { thinking_tokens: thoughtsTokens }
+                : (thinkingChars > 0 ? { thinking_tokens: Math.ceil(thinkingChars / 4) } : {})),
             // Anthropic's usage.server_tool_use carries server-tool request
             // counts; CC reads web_search_requests from here to render the
             // "Did N searches" line. Emit only when a search actually ran.

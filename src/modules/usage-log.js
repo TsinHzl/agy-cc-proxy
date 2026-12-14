@@ -106,6 +106,7 @@ function record(entry) {
         inputTokens = 0,
         outputTokens = 0,
         cacheReadTokens = 0,
+        thinkingTokens = 0,
         totalDuration = 0,
         timeToFirstToken = null,
         streaming = true,
@@ -124,6 +125,7 @@ function record(entry) {
         inputTokens,
         outputTokens,
         cacheReadTokens,
+        thinkingTokens,
         totalTokens,
         totalDuration: Math.round(totalDuration * 100) / 100,   // seconds, 2dp
         timeToFirstToken: timeToFirstToken != null

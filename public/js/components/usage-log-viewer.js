@@ -172,7 +172,7 @@ window.Components.usageLogViewer = () => ({
             r.model + (r.streaming ? ` (${t.t('streaming')})` : ''),
             r.apiKey,
             r.inputTokens,
-            r.outputTokens,
+            r.outputTokens + (Number(r.thinkingTokens || 0) > 0 ? ` (+${r.thinkingTokens})` : ''),
             r.cacheReadTokens,
             r.totalTokens,
             this.formatDuration(r.totalDuration),
@@ -256,6 +256,7 @@ window.Components.usageLogViewer = () => ({
         switch (type) {
             case 'input':  return `${t.t('inputTokens')}：${formatted}`;
             case 'output': return `${t.t('outputTokens')}：${formatted}`;
+            case 'thinking': return formatted;
             case 'cache':  return `${t.t('cacheRead')}：${formatted}`;
             case 'total':  return `${t.t('totalTokens')}：${formatted}`;
             default:       return formatted;
