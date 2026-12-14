@@ -1,0 +1,59 @@
+src/webui/index.js
+  129f938fecaae4e6 33
+src/webui/account-sync.js
+  129f938fecaae4e6 1-83
+public/views/accounts.html
+  129f938fecaae4e6 41,47,968-1099
+public/index.html
+  129f938fecaae4e6 270-272,275-292,294-309,311-323,325-344,347-351,353-354,356-374,378-382
+src/webui/routes/accounts.js
+  129f938fecaae4e6 10-11,298-299,305-307,309-312,320-322,326-330,333,337,340,343
+public/js/translations/id.js
+  129f938fecaae4e6 383,385-398,412,415-420,429-452
+public/js/components/add-account-modal.js
+  129f938fecaae4e6 2,7-8,10-79,81-95,98-112,115-132,134-146,150-159,161,163-164,167-177,179,181,183-236,238-263
+public/js/components/account-manager.js
+  129f938fecaae4e6 159-160,730,735-736,739-754,760-766,768-779,781-793,795-803,805-808,810-815,817-831,833-839,841-854,856-861,865
+src/auth/oauth.js
+  129f938fecaae4e6 86,341,344,356,446,449-450,452,461,465-475,479-493,589
+public/js/translations/en.js
+  129f938fecaae4e6 345,347-360,373,376-381,390-413
+public/js/translations/pt.js
+  129f938fecaae4e6 323,325-338,351,354-359,368-391
+src/account-manager/storage.js
+  129f938fecaae4e6 33-34,142-143
+src/webui/routes/oauth.js
+  129f938fecaae4e6 2-4,8,10-20,22-26,28-33,37-38,40-42,44-50,52,54-55,60,62-66,70-71,73-77,79-80,82,87,89-96
+public/js/translations/tr.js
+  129f938fecaae4e6 327,329-342,355,358-363,372-395
+src/webui/oauth-session.js
+  129f938fecaae4e6 1-239
+src/webui/account-ops.js
+  129f938fecaae4e6 48-55,77
+src/webui/account-import.js
+  129f938fecaae4e6 1-251
+src/constants.js
+  129f938fecaae4e6 326,331-332,337-346
+public/js/translations/zh.js
+  129f938fecaae4e6 345,347-360,373,376-381,390-413
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "bfa9563677122d4d4218065cd4f46f582b2cd886",
+  "prompts": {
+    "129f938fecaae4e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1f0dee1-16cd-4c96-9726-9881504159c4",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 1571,
+      "total_deletions": 680,
+      "accepted_lines": 1558,
+      "overriden_lines": 0
+    }
+  }
+}
