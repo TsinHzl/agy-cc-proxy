@@ -1,0 +1,29 @@
+src/constants.js
+  bac7523f7a8f12b5 307-336
+src/server/routes-messages.js
+  bac7523f7a8f12b5 17,129-130,250,316
+src/modules/usage-log.js
+  bac7523f7a8f12b5 97,112,133
+public/views/usage-log.html
+  bac7523f7a8f12b5 124-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "192be02c103bc3f5d0e82dbe64647197bec065cb",
+  "prompts": {
+    "bac7523f7a8f12b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7509de4-ff68-46fb-a6de-b5c0da5fd42f",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 41,
+      "total_deletions": 2,
+      "accepted_lines": 40,
+      "overriden_lines": 0
+    }
+  }
+}
