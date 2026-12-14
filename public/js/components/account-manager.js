@@ -239,24 +239,29 @@ window.Components.accountManager = () => ({
         this.selectedAccountStatus = account.status || 'ok';
         this.selectedAccountError = account.error || account.invalidReason || '';
         this.selectedAccountPriority = account.priority ?? 50;
-        const quotaGroups = Array.isArray(account.quota_groups)
-            ? account.quota_groups
-            : (Array.isArray(account.quota?.quota_groups) ? account.quota.quota_groups : []);
-        this.selectedAccountQuotaGroups = quotaGroups;
+        this.selectedAccountQuotaGroups = this.resolveQuotaGroups(account);
         this.selectedAccountLimits = account.limits || {};
-        this.activeQuotaTab = quotaGroups.length > 0 ? 'detailed' : 'model';
+        this.activeQuotaTab = this.selectedAccountQuotaGroups.length > 0 ? 'detailed' : 'model';
         document.getElementById('quota_modal').showModal();
     },
 
-    getDetailedQuotaGroups() {
-        const groups = Array.isArray(this.selectedAccountQuotaGroups)
-            ? this.selectedAccountQuotaGroups
-            : [];
+    /**
+     * Detailed quota groups as served by the backend (top-level, or nested
+     * under quota); [] when the account has none.
+     */
+    resolveQuotaGroups(account) {
+        if (Array.isArray(account?.quota_groups)) return account.quota_groups;
+        return Array.isArray(account?.quota?.quota_groups) ? account.quota.quota_groups : [];
+    },
+
+    getDetailedQuotaGroups(quotaGroups = this.selectedAccountQuotaGroups) {
+        const groups = Array.isArray(quotaGroups) ? quotaGroups : [];
         const sections = [
-            { id: 'gemini', name: 'Gemini Models', matches: name => name.includes('gemini') },
+            { id: 'gemini', name: 'Gemini Models', shortName: 'Gemini', matches: name => name.includes('gemini') },
             {
                 id: 'claude-gpt',
                 name: 'Claude and GPT models',
+                shortName: 'Claude & GPT',
                 matches: name => name.includes('claude') || name.includes('gpt')
             }
         ];
@@ -273,6 +278,7 @@ window.Components.accountManager = () => ({
             return {
                 id: section.id,
                 name: section.name,
+                shortName: section.shortName,
                 description: group?.description || '',
                 buckets: windows.map(window => {
                     const bucket = buckets.find(item => {
@@ -517,59 +523,18 @@ window.Components.accountManager = () => ({
     },
 
     /**
-     * Get quota items for Card view: 1 merged Claude quota + 1 latest Gemini model
+     * Get quota items for Card view: detailed quota groups (group × window,
+     * same source as the modal's DETAILED QUOTA tab), one row per bucket.
+     * Empty when the account has no detailed quota groups.
      * @param {Object} account
      * @returns {Array<Object>}
      */
     getCardQuotaModels(account) {
-        if (!account) return [];
-        const limits = account.limits || {};
+        const groups = this.resolveQuotaGroups(account);
+        if (groups.length === 0) return [];
 
-        const availableModelIds = new Set(Object.keys(limits));
-        const allKnownModels = Alpine.store('data')?.models || [];
-        allKnownModels.forEach(m => availableModelIds.add(m));
-
-        const getQuotaInfo = (modelId) => {
-            const l = limits[modelId];
-            let percent = null;
-            let resetTime = null;
-            if (l) {
-                if (l.remainingFraction !== null && l.remainingFraction !== undefined) {
-                    percent = Math.round(l.remainingFraction * 100);
-                } else if (l.resetTime) {
-                    percent = 0;
-                }
-                resetTime = l.resetTime || null;
-            }
-            return { percent, resetTime };
-        };
-
-        const formatModelName = (modelId) => {
-            const lower = modelId.toLowerCase();
-            if (lower.includes('gemini')) {
-                const isFlash = lower.includes('flash');
-                const isAgent = lower.includes('agent');
-                const versionMatch = lower.match(/gemini[-_](\d+)(?:[._-](\d+))?/);
-                const ver = versionMatch
-                    ? `${versionMatch[1]}${versionMatch[2] ? `.${versionMatch[2]}` : ''}`
-                    : '';
-
-                let tier = '';
-                if (lower.includes('high')) tier = ' (High)';
-                else if (lower.includes('preview')) tier = ' (Preview)';
-                else if (lower.includes('low')) tier = ' (Low)';
-                else if (lower.includes('tiered')) tier = ' (Tiered)';
-
-                if (isAgent) return 'Gemini Pro Agent';
-                if (isFlash) return `Gemini ${ver ? ver + ' ' : ''}Flash${tier}`;
-                if (ver) return `Gemini ${ver} Pro${tier}`;
-                return 'Gemini Pro';
-            }
-            return modelId.split('-').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
-        };
-
-        const getFamilyColor = (modelId, percent) => {
-            const lower = modelId.toLowerCase();
+        // Family palette: Gemini blue / Claude & GPT (Opus) purple.
+        const getFamilyColor = (isGemini, percent) => {
             if (percent === 0) {
                 return {
                     trackClass: 'bg-surface-3 text-ink-3 border-hairline',
@@ -577,122 +542,39 @@ window.Components.accountManager = () => ({
                     isZero: true
                 };
             }
-            if (lower.includes('opus')) {
-                return {
-                    trackClass: percent === 100
-                        ? 'bg-purple-500/15 border-purple-500/30 text-purple-700 dark:text-purple-300'
-                        : 'bg-surface-2 border-hairline text-ink',
-                    barClass: 'bg-gradient-to-r from-purple-500 to-indigo-600',
-                    isOpus: true
-                };
-            }
-            if (lower.includes('sonnet')) {
-                return {
-                    trackClass: percent === 100
-                        ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300'
-                        : 'bg-surface-2 border-hairline text-ink',
-                    barClass: 'bg-gradient-to-r from-amber-500 to-orange-500',
-                    isSonnet: true
-                };
-            }
-            if (lower.includes('haiku')) {
-                return {
-                    trackClass: percent === 100
-                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-surface-2 border-hairline text-ink',
-                    barClass: 'bg-gradient-to-r from-emerald-500 to-teal-500',
-                    isHaiku: true
-                };
-            }
-            // Gemini
             return {
                 trackClass: percent === 100
-                    ? 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-300'
+                    ? (isGemini
+                        ? 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-300'
+                        : 'bg-purple-500/15 border-purple-500/30 text-purple-700 dark:text-purple-300')
                     : 'bg-surface-2 border-hairline text-ink',
-                barClass: 'bg-gradient-to-r from-blue-500 to-cyan-500',
-                isGemini: true
+                barClass: isGemini
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-500'
+                    : 'bg-gradient-to-r from-purple-500 to-indigo-600'
             };
         };
 
-        // All Claude models
-        const claudeModels = Array.from(availableModelIds)
-            .filter(id => id.toLowerCase().includes('claude'))
-            .sort((a, b) => {
-                const score = (id) => {
-                    const l = id.toLowerCase();
-                    if (l.includes('opus')) return 300;
-                    if (l.includes('sonnet')) return 200;
-                    if (l.includes('haiku')) return 100;
-                    return 0;
+        return this.getDetailedQuotaGroups(groups).flatMap(group =>
+            group.buckets.map(bucket => {
+                let countdown = null;
+                if (bucket.resetTime) {
+                    try {
+                        countdown = window.utils.formatTimeUntil(bucket.resetTime);
+                    } catch (e) { /* ignore */ }
+                }
+
+                const effectivePercent = bucket.percent !== null ? bucket.percent : 100;
+                return {
+                    id: `${group.id}-${bucket.id}`,
+                    name: `${group.shortName} · ${bucket.label}`,
+                    percent: effectivePercent,
+                    hasPercent: bucket.percent !== null,
+                    resetTime: bucket.resetTime,
+                    countdown,
+                    colors: getFamilyColor(group.id === 'gemini', effectivePercent)
                 };
-                return score(b) - score(a);
-            });
-
-        // 1 Latest Gemini model
-        const getGeminiVersion = (modelId) => {
-            const versionMatch = modelId.toLowerCase().match(/gemini[-_](\d+)(?:[._-](\d+))?/);
-            return {
-                major: Number(versionMatch?.[1] || 0),
-                minor: Number(versionMatch?.[2] || 0)
-            };
-        };
-        const geminiModels = Array.from(availableModelIds)
-            .filter(id => id.toLowerCase().includes('gemini'))
-            .sort((a, b) => {
-                const score = (id) => {
-                    const l = id.toLowerCase();
-                    if (l.includes('high')) return 50;
-                    if (l.includes('preview')) return 40;
-                    if (l.includes('pro')) return 30;
-                    return 0;
-                };
-                const aVersion = getGeminiVersion(a);
-                const bVersion = getGeminiVersion(b);
-                if (aVersion.major !== bVersion.major) return bVersion.major - aVersion.major;
-                if (aVersion.minor !== bVersion.minor) return bVersion.minor - aVersion.minor;
-                return score(b) - score(a);
-            });
-
-        const selectedGemini = geminiModels.length > 0 ? [geminiModels[0]] : [];
-
-        const toRow = (id, name, { percent, resetTime }, colorId = id) => {
-            let countdown = null;
-            if (resetTime) {
-                try {
-                    countdown = window.utils.formatTimeUntil(resetTime);
-                } catch (e) { /* ignore */ }
-            }
-
-            const effectivePercent = percent !== null ? percent : 100;
-            return {
-                id,
-                name,
-                percent: effectivePercent,
-                hasPercent: percent !== null,
-                resetTime,
-                countdown,
-                colors: getFamilyColor(colorId, effectivePercent)
-            };
-        };
-
-        // Claude models (Opus / Sonnet / Haiku) share one quota pool upstream,
-        // so the card shows a single "Claude" row instead of one per model id.
-        // The lowest known remaining percentage wins (with its reset time) so a
-        // partially refreshed quota never reads higher than reality; the first
-        // sorted id only picks the family color.
-        const claudeQuotas = claudeModels
-            .map(id => getQuotaInfo(id))
-            .filter(q => q.percent !== null);
-        const claudeLowest = claudeQuotas.length > 0
-            ? claudeQuotas.reduce((min, q) => (q.percent < min.percent ? q : min))
-            : { percent: null, resetTime: null };
-
-        return [
-            ...(claudeModels.length > 0
-                ? [toRow('claude', 'Claude', claudeLowest, claudeModels[0])]
-                : []),
-            ...selectedGemini.map(id => toRow(id, formatModelName(id), getQuotaInfo(id))),
-        ];
+            })
+        );
     },
 
     /**
