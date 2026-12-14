@@ -94,6 +94,7 @@ function maskEmail(email) {
  * @param {number} entry.totalDuration - Total request duration in ms
  * @param {number|null} entry.timeToFirstToken - Time to first token in ms (null for non-streaming)
  * @param {boolean} entry.streaming
+ * @param {string|null} [entry.effort] - Thinking effort tier requested by the client (low | medium | high | max)
  */
 function record(entry) {
     const {
@@ -108,6 +109,7 @@ function record(entry) {
         totalDuration = 0,
         timeToFirstToken = null,
         streaming = true,
+        effort = null,
     } = entry;
 
     const totalTokens = inputTokens + outputTokens + cacheReadTokens;
@@ -128,6 +130,7 @@ function record(entry) {
             ? Math.round(timeToFirstToken * 100) / 100
             : null,
         streaming,
+        effort: effort || null,
         credits,
     };
 

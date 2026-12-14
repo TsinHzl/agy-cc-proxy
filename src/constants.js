@@ -304,6 +304,36 @@ export function resolveEffortBudget(effort) {
         : null;
 }
 
+/**
+ * Derive the thinking-effort tier to log for a request.
+ * Priority: the explicit `output_config.effort` tier > the nearest tier for
+ * `thinking.budget_tokens` (clients targeting models without effort support
+ * only send a token budget, e.g. 31999 → high). Returns null when the client
+ * sent neither, so the log stays empty for server-default thinking.
+ *
+ * @param {{ thinking?: { budget_tokens?: number }, output_config?: { effort?: string } }} request
+ * @returns {string|null} Normalized tier, or null
+ */
+export function resolveThinkingEffort(request) {
+    const rawEffort = request?.output_config?.effort;
+    if (typeof rawEffort === 'string' && rawEffort.trim()) {
+        return rawEffort.trim().toLowerCase().slice(0, 16);
+    }
+    const budget = request?.thinking?.budget_tokens;
+    if (typeof budget !== 'number' || budget <= 0) return null;
+    let tier = null;
+    let bestDiff = Infinity;
+    // Ties round up to the higher tier (10000 → medium, not low).
+    for (const [name, tierBudget] of Object.entries(EFFORT_BUDGET_MAP)) {
+        const diff = Math.abs(tierBudget - budget);
+        if (diff <= bestDiff) {
+            bestDiff = diff;
+            tier = name;
+        }
+    }
+    return tier;
+}
+
 // Google OAuth configuration (from opencode-antigravity-auth)
 // OAuth callback port - configurable via environment variable for Windows compatibility (issue #176)
 // Windows may reserve ports in range 49152-65535 for Hyper-V/WSL2/Docker, causing EACCES errors

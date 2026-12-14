@@ -121,6 +121,8 @@
                                 <span class="font-mono text-[11.5px] text-brand" x-text="rec.model"></span>
                                 <span class="ml-1 text-[11px] text-ink-3" x-show="rec.streaming"
                                     x-text="'(' + $store.global.t('streaming') + ')'"></span>
+                                <span class="ml-1.5 inline-flex rounded-[5px] border border-brand-line bg-brand-soft px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-brand"
+                                    x-show="rec.effort" x-text="rec.effort"></span>
                             </td>
 
                             <!-- API Key -->

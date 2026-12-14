@@ -14,7 +14,7 @@ import {
     sendMessageStreamAuto
 } from '../cloudcode/index.js';
 import { config } from '../config.js';
-import { MODEL_MAP } from '../constants.js';
+import { MODEL_MAP, resolveThinkingEffort } from '../constants.js';
 import { recordUsage, getAllowedAccounts } from '../api-keys/manager.js';
 import { forceRefresh } from '../auth/token-extractor.js';
 import { logger } from '../utils/logger.js';
@@ -126,6 +126,8 @@ export function registerMessagesRoutes(app, ctx) {
             }
 
             // Build the request object
+            // Thinking effort tier for the usage log (client-requested, model-independent).
+            const effort = resolveThinkingEffort({ thinking, output_config });
             const request = {
                 model: modelId,
                 messages,
@@ -245,6 +247,7 @@ export function registerMessagesRoutes(app, ctx) {
                         totalDuration,
                         timeToFirstToken: usageTimeToFirstToken,
                         streaming: true,
+                        effort,
                     });
                     recordUsage(req._apiKeyId, {
                         inputTokens: usageInputTokens,
@@ -310,6 +313,7 @@ export function registerMessagesRoutes(app, ctx) {
                     totalDuration: (Date.now() - nonStreamStartTime) / 1000,
                     timeToFirstToken: null,
                     streaming: false,
+                    effort,
                 });
                 recordUsage(req._apiKeyId, {
                     inputTokens: u.input_tokens || 0,
