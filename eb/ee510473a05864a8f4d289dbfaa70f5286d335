@@ -1,0 +1,39 @@
+public/views/usage-log.html
+  bac7523f7a8f12b5 141,143-150
+src/format/response-converter.js
+  bac7523f7a8f12b5 195-199
+public/js/components/usage-log-viewer.js
+  bac7523f7a8f12b5 175,259
+src/modules/usage-log.js
+  bac7523f7a8f12b5 109,128
+src/server/routes-messages.js
+  bac7523f7a8f12b5 169,216,249,316
+src/server/routes-openai.js
+  bac7523f7a8f12b5 143,191,221,287
+tests/test-thinking-tokens.cjs
+  bac7523f7a8f12b5 1-99
+src/cloudcode/sse-streamer.js
+  bac7523f7a8f12b5 108-110,142,556-561
+package.json
+  bac7523f7a8f12b5 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "ebee510473a05864a8f4d289dbfaa70f5286d335",
+  "prompts": {
+    "bac7523f7a8f12b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7509de4-ff68-46fb-a6de-b5c0da5fd42f",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 216,
+      "total_deletions": 82,
+      "accepted_lines": 136,
+      "overriden_lines": 0
+    }
+  }
+}
