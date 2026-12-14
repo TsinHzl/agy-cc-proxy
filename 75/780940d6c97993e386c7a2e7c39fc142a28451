@@ -1,0 +1,23 @@
+public/js/components/account-manager.js
+  bac7523f7a8f12b5 520,658,668-669,674,676-695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "75780940d6c97993e386c7a2e7c39fc142a28451",
+  "prompts": {
+    "bac7523f7a8f12b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7509de4-ff68-46fb-a6de-b5c0da5fd42f",
+        "model": "glm-5.4"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 26,
+      "total_deletions": 29,
+      "accepted_lines": 26,
+      "overriden_lines": 0
+    }
+  }
+}
