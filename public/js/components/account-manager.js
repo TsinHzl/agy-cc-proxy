@@ -517,7 +517,7 @@ window.Components.accountManager = () => ({
     },
 
     /**
-     * Get quota items for Card view: all Claude models + 1 latest Gemini model
+     * Get quota items for Card view: 1 merged Claude quota + 1 latest Gemini model
      * @param {Object} account
      * @returns {Array<Object>}
      */
@@ -546,23 +546,6 @@ window.Components.accountManager = () => ({
 
         const formatModelName = (modelId) => {
             const lower = modelId.toLowerCase();
-            if (lower.includes('sonnet')) {
-                if (lower.includes('4-6') || lower.includes('4.6')) return 'Claude Sonnet 4.6 (Think)';
-                if (lower.includes('3-7') || lower.includes('3.7')) return 'Claude Sonnet 3.7 (Think)';
-                if (lower.includes('3-5') || lower.includes('3.5')) return 'Claude Sonnet 3.5';
-                return 'Claude Sonnet';
-            }
-            if (lower.includes('opus')) {
-                if (lower.includes('4-6') || lower.includes('4.6')) return 'Claude Opus 4.6 (Think)';
-                if (lower.includes('4-5') || lower.includes('4.5')) return 'Claude Opus 4.5';
-                if (lower.includes('3')) return 'Claude Opus 3';
-                return 'Claude Opus (Think)';
-            }
-            if (lower.includes('haiku')) {
-                if (lower.includes('4-5') || lower.includes('4.5')) return 'Claude Haiku 4.5';
-                if (lower.includes('3-5') || lower.includes('3.5')) return 'Claude Haiku 3.5';
-                return 'Claude Haiku';
-            }
             if (lower.includes('gemini')) {
                 const isFlash = lower.includes('flash');
                 const isAgent = lower.includes('agent');
@@ -671,11 +654,8 @@ window.Components.accountManager = () => ({
             });
 
         const selectedGemini = geminiModels.length > 0 ? [geminiModels[0]] : [];
-        const finalModelIds = [...claudeModels, ...selectedGemini];
 
-        return finalModelIds.map(modelId => {
-            const { percent, resetTime } = getQuotaInfo(modelId);
-            const displayName = formatModelName(modelId);
+        const toRow = (id, name, { percent, resetTime }, colorId = id) => {
             let countdown = null;
             if (resetTime) {
                 try {
@@ -684,18 +664,35 @@ window.Components.accountManager = () => ({
             }
 
             const effectivePercent = percent !== null ? percent : 100;
-            const colors = getFamilyColor(modelId, effectivePercent);
-
             return {
-                id: modelId,
-                name: displayName,
+                id,
+                name,
                 percent: effectivePercent,
                 hasPercent: percent !== null,
                 resetTime,
                 countdown,
-                colors
+                colors: getFamilyColor(colorId, effectivePercent)
             };
-        });
+        };
+
+        // Claude models (Opus / Sonnet / Haiku) share one quota pool upstream,
+        // so the card shows a single "Claude" row instead of one per model id.
+        // The lowest known remaining percentage wins (with its reset time) so a
+        // partially refreshed quota never reads higher than reality; the first
+        // sorted id only picks the family color.
+        const claudeQuotas = claudeModels
+            .map(id => getQuotaInfo(id))
+            .filter(q => q.percent !== null);
+        const claudeLowest = claudeQuotas.length > 0
+            ? claudeQuotas.reduce((min, q) => (q.percent < min.percent ? q : min))
+            : { percent: null, resetTime: null };
+
+        return [
+            ...(claudeModels.length > 0
+                ? [toRow('claude', 'Claude', claudeLowest, claudeModels[0])]
+                : []),
+            ...selectedGemini.map(id => toRow(id, formatModelName(id), getQuotaInfo(id))),
+        ];
     },
 
     /**
