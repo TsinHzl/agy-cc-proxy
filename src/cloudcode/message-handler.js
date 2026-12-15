@@ -15,8 +15,7 @@ import {
     EXTENDED_COOLDOWN_MS,
     CAPACITY_BACKOFF_TIERS_MS,
     MAX_CAPACITY_RETRIES,
-    BACKOFF_BY_ERROR_TYPE,
-    isThinkingModel
+    BACKOFF_BY_ERROR_TYPE
 } from '../constants.js';
 import { convertGoogleToAnthropic } from '../format/index.js';
 import { isRateLimitError, isAuthError, isAccountForbiddenError, AccountForbiddenError, QuotaExhaustedError } from '../errors.js';
@@ -57,7 +56,6 @@ import {
  */
 export async function sendMessage(anthropicRequest, accountManager, fallbackEnabled = false, accountFilter = null, { emitUnsignedThinking = false, quotaSignal = false } = {}) {
     const model = anthropicRequest.model;
-    const isThinking = isThinkingModel(model);
     // API key account binding: restrict selection to these account emails (null = unrestricted)
     const allowedEmails = accountFilter?.allowedEmails ?? null;
     const selectionOptions = allowedEmails ? { allowedEmails } : {};
@@ -166,6 +164,7 @@ export async function sendMessage(anthropicRequest, accountManager, fallbackEnab
             const token = await accountManager.getTokenForAccount(account);
             const project = await accountManager.getProjectForAccount(account, token);
             const payload = buildCloudCodeRequest(anthropicRequest, project, account.email);
+            const isThinking = !!payload.request.generationConfig.thinkingConfig;
 
             logger.debug(`[CloudCode] Sending request for model: ${model}`);
 

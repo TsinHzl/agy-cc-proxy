@@ -1,7 +1,7 @@
 /**
  * Test Effort → Thinking Budget Mapping - Unit Tests
  *
- * Covers the `output_config.effort` support added for the Claude 4.6 family:
+ * Covers `output_config.effort` for Claude 4.6 and Gemini:
  * - EFFORT_BUDGET_MAP tier values
  * - resolveEffortBudget: case handling, invalid tiers, prototype-key safety
  * - supportsEffort: model gating
@@ -142,7 +142,8 @@ async function runTests() {
     test('other families rejected', () => {
         assertEqual(supportsEffort('claude-opus-4-5-thinking'), false);
         assertEqual(supportsEffort('claude-sonnet-4-5'), false);
-        assertEqual(supportsEffort('gemini-3-flash'), false);
+        assertEqual(supportsEffort('gemini-2.0-flash'), false);
+        assertEqual(supportsEffort('gemini-2.5-flash-image'), false);
         assertEqual(supportsEffort(''), false);
         assertEqual(supportsEffort(undefined), false);
     });
@@ -172,9 +173,64 @@ async function runTests() {
     test('effort ignored on non-4.6 Claude', () => {
         assertEqual(budgetOf(convert('claude-opus-4-5-thinking', { output_config: { effort: 'low' } })), 32000);
     });
-    test('effort ignored on Gemini', () => {
-        const req = convert('gemini-3-flash', { output_config: { effort: 'low' } });
-        assertEqual(req.generationConfig.thinkingConfig.thinkingBudget, 16000);
+    for (const [model, effort, level] of [
+        ['gemini-4-hydrogen', 'low', 'LOW'],
+        ['gemini-4-hydrogen', 'medium', 'MEDIUM'],
+        ['gemini-4-hydrogen', 'high', 'HIGH'],
+        ['gemini-4-hydrogen', 'xhigh', 'XHIGH'],
+        ['gemini-4-hydrogen', 'max', 'XHIGH'],
+        ['gemini-4-hydrogen-high', ' MAX ', 'XHIGH'],
+        ['gemini-4-argon', 'max', 'HIGH'],
+        ['gemini-3-pro', 'medium', 'HIGH'],
+        ['gemini-3.1-pro', 'medium', 'MEDIUM'],
+        ['gemini-3-flash', 'low', 'LOW'],
+        ['gemini-3.8-flash-tiered', 'xhigh', 'HIGH']
+    ]) {
+        test(`${model}: ${effort} overrides budget with ${level}`, () => {
+            const { thinkingConfig } = convert(model, {
+                output_config: { effort },
+                thinking: { type: 'enabled', budget_tokens: 2000 }
+            }).generationConfig;
+            assertEqual(thinkingConfig.includeThoughts, true);
+            assertEqual(thinkingConfig.thinkingLevel, level);
+            assertEqual('thinkingBudget' in thinkingConfig, false);
+        });
+    }
+    for (const [effort, budget] of [
+        ['low', 1024], ['medium', 4096], ['high', 8192],
+        ['xhigh', 12288], ['max', 15360]
+    ]) {
+        test(`Gemini 2.5: ${effort} selects only a numeric budget`, () => {
+            const { thinkingConfig } = convert('gemini-2.5-flash', {
+                max_tokens: 64000, output_config: { effort },
+                thinking: { type: 'enabled', budget_tokens: 2000 }
+            }).generationConfig;
+            assertEqual(thinkingConfig?.thinkingBudget, budget);
+            assertEqual('thinkingLevel' in thinkingConfig, false);
+        });
+    }
+    test('Gemini budget scales down with the output limit', () => {
+        const req = convert('gemini-pro-agent', { output_config: { effort: 'high' } });
+        assertEqual(req.generationConfig.thinkingConfig.thinkingBudget, 4000);
+    });
+    test('absent or invalid effort preserves existing Gemini behavior', () => {
+        assertEqual(convert('gemini-2.5-pro').generationConfig.thinkingConfig, undefined);
+        assertEqual(convert('gemini-3-flash').generationConfig.thinkingConfig.thinkingBudget, 16000);
+        for (const effort of ['bogus', 'constructor', 1]) {
+            const req = convert('gemini-4-hydrogen', {
+                output_config: { effort }, thinking: { budget_tokens: 9000 }
+            });
+            assertEqual(req.generationConfig.thinkingConfig.thinkingBudget, 9000);
+        }
+    });
+    test('level-based /compact keeps the summary reserve without sending a budget', () => {
+        const cfg = convert('gemini-4-hydrogen', {
+            messages: [{ role: 'user', content: '/compact' }],
+            output_config: { effort: 'max' }, thinking: { budget_tokens: 2000 }
+        }).generationConfig;
+        assertEqual(cfg.maxOutputTokens, 32384);
+        assertEqual(cfg.thinkingConfig.thinkingLevel, 'XHIGH');
+        assertEqual('thinkingBudget' in cfg.thinkingConfig, false);
     });
     test('max budget survives the 64K clamp', () => {
         const req = convert('claude-opus-4-6', { output_config: { effort: 'max' }, max_tokens: 100000 });

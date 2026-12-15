@@ -272,8 +272,7 @@ export const EFFORT_BUDGET_MAP = {
     max: 48000
 };
 
-// Only the Claude 4.6 family accepts `output_config.effort`. Other Claude
-// models (and Gemini) ignore the field entirely.
+// Claude models accepting output_config.effort.
 const EFFORT_MODEL_PATTERNS = ['claude-sonnet-4-6', 'claude-opus-4-6'];
 
 /**
@@ -283,7 +282,38 @@ const EFFORT_MODEL_PATTERNS = ['claude-sonnet-4-6', 'claude-opus-4-6'];
  */
 export function supportsEffort(modelName) {
     const lower = (modelName || '').toLowerCase();
+    if (getModelFamily(lower) === 'gemini') {
+        if (/-(image|audio)\b/.test(lower)) return false;
+        return isThinkingModel(lower) || /gemini-2\.5-(pro|flash)\b/.test(lower);
+    }
     return EFFORT_MODEL_PATTERNS.some(pattern => lower.includes(pattern));
+}
+
+// Proxy policy for budget-only models. Leave room for the final answer.
+const GEMINI_BUDGET_SHARE = {
+    low: 1 / 16, medium: 1 / 4, high: 1 / 2, xhigh: 3 / 4, max: 15 / 16
+};
+
+export function resolveGeminiEffort(modelName, effort, maxTokens) {
+    if (typeof effort !== 'string' || !supportsEffort(modelName)) return null;
+    const tier = effort.trim().toLowerCase();
+    if (!Object.hasOwn(GEMINI_BUDGET_SHARE, tier)) return null;
+
+    const model = modelName.toLowerCase();
+    if (/gemini-(3|4)\b/.test(model)) {
+        if (tier === 'max' || tier === 'xhigh') {
+            return { level: /gemini-4-hydrogen\b/.test(model) ? 'XHIGH' : 'HIGH' };
+        }
+        // Gemini 3 Pro (unlike 3.1 Pro) only supports LOW and HIGH.
+        if (tier === 'medium' && /gemini-3(?:\.0)?-pro\b/.test(model)) {
+            return { level: 'HIGH' };
+        }
+        return { level: tier.toUpperCase() };
+    }
+
+    const limit = Math.min(maxTokens || GEMINI_MAX_OUTPUT_TOKENS, GEMINI_MAX_OUTPUT_TOKENS);
+    const minimum = model.includes('flash-lite') ? 512 : model.includes('2.5-pro') ? 128 : 1;
+    return { budget: Math.max(minimum, Math.floor(limit * GEMINI_BUDGET_SHARE[tier])) };
 }
 
 /**

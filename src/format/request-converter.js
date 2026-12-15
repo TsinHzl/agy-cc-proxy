@@ -102,7 +102,8 @@ import {
     getModelFamily,
     isThinkingModel,
     supportsEffort,
-    resolveEffortBudget
+    resolveEffortBudget,
+    resolveGeminiEffort
 } from '../constants.js';
 import { convertContentToParts, convertRole } from './content-converter.js';
 import { sanitizeSchema, cleanSchema } from './schema-sanitizer.js';
@@ -187,7 +188,10 @@ export function convertAnthropicToGoogle(anthropicRequest) {
     const modelFamily = getModelFamily(modelName);
     const isClaudeModel = modelFamily === 'claude';
     const isGeminiModel = modelFamily === 'gemini';
-    const isThinking = isThinkingModel(modelName);
+    const geminiEffort = isGeminiModel
+        ? resolveGeminiEffort(modelName, output_config?.effort, max_tokens)
+        : null;
+    const isThinking = isThinkingModel(modelName) || !!geminiEffort;
     // Detect Claude Code's `/compact` summarisation requests. For these we
     // keep thinking enabled (Cloud Code rejects `thinkingCfg=none` for Gemini 3
     // with HTTP 429 — production logs, Aug 2026) and enlarge max_tokens so the
@@ -365,11 +369,13 @@ export function convertAnthropicToGoogle(anthropicRequest) {
                 budgetSource = 'default';
             }
         } else if (isGeminiModel) {
-            resolvedThinkingBudget = clampGeminiThinkingBudget(modelName, thinking?.budget_tokens);
+            // For a native level, reserve the default /compact space locally only.
+            const budget = geminiEffort ? geminiEffort.budget : thinking?.budget_tokens;
+            resolvedThinkingBudget = clampGeminiThinkingBudget(modelName, budget);
         }
     }
 
-    // Enable thinking for thinking models (Claude and Gemini 3+).
+    // Enable thinking for thinking models and effort-enabled Gemini requests.
     //
     // Why we DO NOT strip thinking for `/compact` requests: production logs
     // (Aug 2026) show Cloud Code API rejects `thinkingCfg=none` for Gemini 3
@@ -416,9 +422,9 @@ export function convertAnthropicToGoogle(anthropicRequest) {
         } else if (isGeminiModel) {
             const thinkingConfig = {
                 includeThoughts: true,
-                thinkingBudget
+                ...(geminiEffort?.level ? { thinkingLevel: geminiEffort.level } : { thinkingBudget })
             };
-            logger.debug(`[RequestConverter] Gemini thinking enabled with budget: ${thinkingBudget}`);
+            logger.debug(`[RequestConverter] Gemini thinking: ${JSON.stringify(thinkingConfig)}`);
 
             googleRequest.generationConfig.thinkingConfig = thinkingConfig;
         }
