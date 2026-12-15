@@ -39,8 +39,29 @@ function runTests() {
         'width: 0%; background-image: var(--quota-danger-grad)'
     );
 
+    const stores = { settings: {} };
+    const context = {
+        window: {},
+        document: { addEventListener: (_, init) => init() },
+        Alpine: { store: (name, value) => value ? (stores[name] = value) : stores[name] }
+    };
+    for (const file of ['utils.js', 'data-store.js']) {
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js', file), 'utf8'), context);
+    }
+    const model = 'gemini-3-flash';
+    stores.data.models = [model];
+    stores.data.accounts = [0.441231, 0.441236].map((remainingFraction, i) => ({
+        email: `user${i}@example.com`, limits: { [model]: { remainingFraction } }
+    }));
+    stores.data.computeQuotaRows();
+    const [row] = stores.data.quotaRows;
+    assert.equal(row.quotaInfo[1].displayPct, 44.124);
+    assert.equal(row.displayAvgQuota, 44.123);
+    assert.equal(row.avgQuota, 44);
+    assert.equal(stores.data.getUnfilteredQuotaData()[0].quotaInfo[0].pct, 0.441231 * 100);
+
     const template = fs.readFileSync(path.join(__dirname, '../public/views/models.html'), 'utf8');
-    const styleBindings = template.match(/:style="getQuotaBarStyle\((?:row\.avgQuota \?\? 0|q\.pct)\)"/g) || [];
+    const styleBindings = template.match(/:style="getQuotaBarStyle\((?:row\.displayAvgQuota \?\? 0|q\.displayPct)\)"/g) || [];
     assert.equal(styleBindings.length, 4);
     assert.doesNotMatch(template, /quota-tier-(?:safe|mod|warn|danger)/);
 

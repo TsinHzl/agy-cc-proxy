@@ -280,19 +280,19 @@ window.Components.accountManager = () => ({
                 name: section.name,
                 shortName: section.shortName,
                 description: group?.description || '',
-                buckets: windows.map(window => {
+                buckets: windows.map(period => {
                     const bucket = buckets.find(item => {
                         const source = `${item?.window || ''} ${item?.bucket_id || item?.bucketId || ''}`.toLowerCase();
-                        return window.id === 'weekly'
+                        return period.id === 'weekly'
                             ? source.includes('weekly') || source.includes('7d')
                             : source.includes('5h') || source.includes('hour');
                     });
                     const fraction = bucket?.remaining_fraction;
 
                     return {
-                        ...window,
+                        ...period,
                         percent: typeof fraction === 'number'
-                            ? Math.round(Math.min(1, Math.max(0, fraction)) * 100)
+                            ? window.utils.roundQuotaPercent(Math.min(1, Math.max(0, fraction)) * 100)
                             : null,
                         resetTime: bucket?.reset_time || null
                     };
@@ -517,7 +517,7 @@ window.Components.accountManager = () => ({
         const val = getQuotaVal(bestModel);
         
         return {
-            percent: Math.round(val * 100),
+            percent: window.utils.roundQuotaPercent(val * 100),
             model: bestModel
         };
     },

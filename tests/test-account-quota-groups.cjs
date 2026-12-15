@@ -12,12 +12,11 @@ function createAccountManager() {
         Alpine: { store: () => ({}) },
         document: { getElementById: () => ({ showModal: () => {} }) },
         localStorage: { getItem: () => null, setItem: () => {} },
-        window: {
-            Components: {},
-            utils: { formatTimeUntil: resetTime => `in ${resetTime}` }
-        }
+        window: { Components: {} }
     };
 
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/utils.js'), 'utf8'), context);
+    context.window.utils.formatTimeUntil = resetTime => `in ${resetTime}`;
     vm.runInNewContext(source, context);
     return context.window.Components.accountManager();
 }
@@ -53,7 +52,7 @@ function runTests() {
                 display_name: 'Gemini Models',
                 description: 'Gemini Flash, Gemini Pro',
                 buckets: [
-                    { bucket_id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.88, reset_time: '2026-10-08T09:22:04Z' },
+                    { bucket_id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.881236, reset_time: '2026-10-08T09:22:04Z' },
                     { window: '5h', remaining_fraction: 1, reset_time: '2026-10-04T12:37:58Z' },
                     { window: '1d', remaining_fraction: 0.5, reset_time: null }
                 ]
@@ -83,29 +82,33 @@ function runTests() {
     assert.equal(noGroupComponent.activeQuotaTab, 'model');
 
     const cardQuotaModels = component.getCardQuotaModels({
-        limits: {
-            'gemini-3.8-flash-tiered': {
-                remainingFraction: 1,
-                resetTime: '2026-10-04T12:37:58Z'
-            }
-        }
+        quota_groups: component.selectedAccountQuotaGroups
     });
-    assert.equal(cardQuotaModels[0].countdown, 'in 2026-10-04T12:37:58Z');
+    assert.equal(cardQuotaModels[0].percent, 88.124);
+    assert.equal(cardQuotaModels[1].countdown, 'in 2026-10-04T12:37:58Z');
+    for (const [remainingFraction, label] of [
+        [0, '0%'], [0.000005, '0.001%'], [0.4412, '44.12%'], [0.995, '99.5%'], [1, '100%']
+    ]) {
+        const quota = component.getMainModelQuota({ limits: { 'gemini-3-flash': { remainingFraction } } });
+        assert.equal(`${quota.percent}%`, label);
+    }
 
     const groups = component.getDetailedQuotaGroups();
     assertJsonEqual(groups, [
         {
             id: 'gemini',
             name: 'Gemini Models',
+            shortName: 'Gemini',
             description: 'Gemini Flash, Gemini Pro',
             buckets: [
-                { id: 'weekly', apiWindow: '7d', label: 'WEEKLY', percent: 88, resetTime: '2026-10-08T09:22:04Z' },
+                { id: 'weekly', apiWindow: '7d', label: 'WEEKLY', percent: 88.124, resetTime: '2026-10-08T09:22:04Z' },
                 { id: 'five-hour', apiWindow: '5h', label: '5H', percent: 100, resetTime: '2026-10-04T12:37:58Z' }
             ]
         },
         {
             id: 'claude-gpt',
             name: 'Claude and GPT models',
+            shortName: 'Claude & GPT',
             description: 'Claude Opus, Claude Sonnet, GPT-OSS',
             buckets: [
                 { id: 'weekly', apiWindow: '7d', label: 'WEEKLY', percent: 100, resetTime: '2026-10-11T09:20:52Z' },

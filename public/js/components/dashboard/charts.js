@@ -210,7 +210,7 @@ window.DashboardCharts.updateCharts = function (component) {
 
   // Update overall health for dashboard display
   component.stats.overallHealth = totalModelCount > 0
-    ? Math.round(totalHealthSum / totalModelCount)
+    ? window.utils.roundQuotaPercent(totalHealthSum / totalModelCount)
     : 0;
 
   const familyColors = {

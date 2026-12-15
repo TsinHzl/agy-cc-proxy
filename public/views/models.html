@@ -322,7 +322,7 @@
                                     <span class="flex items-center gap-1.5">
                                         <span class="font-semibold tabular-nums"
                                             :class="row.avgQuota > 0 ? 'text-ink' : 'text-danger'"
-                                            x-text="row.avgQuota + '%'"></span>
+                                            x-text="row.displayAvgQuota + '%'"></span>
                                         <!-- Threshold indicator (inline) -->
                                         <span x-show="row.effectiveThresholdPct > 0"
                                               class="text-[10px] text-ink-3"
@@ -356,7 +356,7 @@
                                     <div class="quota-bar"
                                          :class="$store.settings.compact ? '' : 'h-1.5'">
                                         <div class="transition-all duration-500"
-                                             :style="getQuotaBarStyle(row.avgQuota ?? 0)"></div>
+                                             :style="getQuotaBarStyle(row.displayAvgQuota ?? 0)"></div>
                                     </div>
                                     <!-- Per-account draggable quota threshold markers -->
                                     <template x-for="(q, qIdx) in row.quotaInfo.filter(q => q.thresholdPct > 0 || isDragging(q, row))" :key="q.fullEmail + '-threshold'">
@@ -392,11 +392,11 @@
                                                   x-text="Redact.email(q.email)"></span>
                                             <div class="quota-bar flex-1">
                                                 <div class="transition-all duration-500"
-                                                     :style="getQuotaBarStyle(q.pct)"></div>
+                                                     :style="getQuotaBarStyle(q.displayPct)"></div>
                                             </div>
-                                            <span class="w-8 flex-shrink-0 text-right font-mono text-[10px] tabular-nums"
+                                            <span class="w-12 flex-shrink-0 text-right font-mono text-[10px] tabular-nums"
                                                   :class="q.pct > 0 ? 'text-ink-2' : 'text-danger'"
-                                                  x-text="q.pct + '%'"></span>
+                                                  x-text="q.displayPct + '%'"></span>
                                             <span x-show="q.resetTime"
                                                   class="w-12 flex-shrink-0 text-right font-mono text-[9px] text-ink-3"
                                                   x-text="window.utils.formatTimeUntil(q.resetTime)"></span>
@@ -439,7 +439,7 @@
                                             <!-- Visible accounts (limited to maxVisible) -->
                                             <template x-for="(q, idx) in row.quotaInfo.slice(0, maxVisible)" :key="q.fullEmail">
                                                 <div class="tooltip tooltip-left"
-                                                     :data-tip="`${Redact.email(q.fullEmail)} (${q.pct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')">
+                                                     :data-tip="`${Redact.email(q.fullEmail)} (${q.displayPct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')">
                                                     <div class="h-2.5 w-2.5 cursor-help rounded-[2px] transition-all hover:scale-125"
                                                         :class="q.pct > 50 ? 'bg-ok' : (q.pct > 0 ? 'bg-warn' : 'bg-danger')">
                                                     </div>
@@ -448,7 +448,7 @@
                                             <!-- Overflow indicator -->
                                             <template x-if="row.quotaInfo.length > maxVisible">
                                                 <div class="tooltip tooltip-left"
-                                                     :data-tip="row.quotaInfo.slice(maxVisible).map(q => `${Redact.email(q.fullEmail)} (${q.pct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')).join('\n')">
+                                                     :data-tip="row.quotaInfo.slice(maxVisible).map(q => `${Redact.email(q.fullEmail)} (${q.displayPct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')).join('\n')">
                                                     <div class="flex h-2.5 w-2.5 cursor-help items-center justify-center rounded-[2px] border border-hairline-2 bg-surface-3 transition-colors hover:bg-hairline-2">
                                                         <span class="text-[6px] font-bold leading-none text-ink-3"
                                                               x-text="`+${row.quotaInfo.length - maxVisible}`"></span>
@@ -560,7 +560,7 @@
                                             <span class="flex items-center gap-1.5">
                                                 <span class="font-semibold tabular-nums"
                                                     :class="row.avgQuota > 0 ? 'text-ink' : 'text-danger'"
-                                                    x-text="row.avgQuota + '%'"></span>
+                                                    x-text="row.displayAvgQuota + '%'"></span>
                                                 <!-- Threshold indicator (inline) -->
                                                 <span x-show="row.effectiveThresholdPct > 0"
                                                       class="text-[10px] text-ink-3"
@@ -594,7 +594,7 @@
                                             <div class="quota-bar"
                                                  :class="$store.settings.compact ? '' : 'h-1.5'">
                                                 <div class="transition-all duration-500"
-                                                     :style="getQuotaBarStyle(row.avgQuota ?? 0)"></div>
+                                                     :style="getQuotaBarStyle(row.displayAvgQuota ?? 0)"></div>
                                             </div>
                                             <!-- Per-account draggable quota threshold markers -->
                                             <template x-for="(q, qIdx) in row.quotaInfo.filter(q => q.thresholdPct > 0 || isDragging(q, row))" :key="q.fullEmail + '-threshold'">
@@ -630,11 +630,11 @@
                                                           x-text="Redact.email(q.email)"></span>
                                                     <div class="quota-bar flex-1">
                                                         <div class="transition-all duration-500"
-                                                             :style="getQuotaBarStyle(q.pct)"></div>
+                                                             :style="getQuotaBarStyle(q.displayPct)"></div>
                                                     </div>
-                                                    <span class="w-8 flex-shrink-0 text-right font-mono text-[10px] tabular-nums"
+                                                    <span class="w-12 flex-shrink-0 text-right font-mono text-[10px] tabular-nums"
                                                           :class="q.pct > 0 ? 'text-ink-2' : 'text-danger'"
-                                                          x-text="q.pct + '%'"></span>
+                                                          x-text="q.displayPct + '%'"></span>
                                                     <span x-show="q.resetTime"
                                                           class="w-12 flex-shrink-0 text-right font-mono text-[9px] text-ink-3"
                                                           x-text="window.utils.formatTimeUntil(q.resetTime)"></span>
@@ -677,7 +677,7 @@
                                                     <!-- Visible accounts (limited to maxVisible) -->
                                                     <template x-for="(q, idx) in row.quotaInfo.slice(0, maxVisible)" :key="q.fullEmail">
                                                         <div class="tooltip tooltip-left"
-                                                             :data-tip="`${Redact.email(q.fullEmail)} (${q.pct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')">
+                                                             :data-tip="`${Redact.email(q.fullEmail)} (${q.displayPct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')">
                                                             <div class="h-2.5 w-2.5 cursor-help rounded-[2px] transition-all hover:scale-125"
                                                                 :class="q.pct > 50 ? 'bg-ok' : (q.pct > 0 ? 'bg-warn' : 'bg-danger')">
                                                             </div>
@@ -686,7 +686,7 @@
                                                     <!-- Overflow indicator -->
                                                     <template x-if="row.quotaInfo.length > maxVisible">
                                                         <div class="tooltip tooltip-left"
-                                                             :data-tip="row.quotaInfo.slice(maxVisible).map(q => `${Redact.email(q.fullEmail)} (${q.pct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')).join('\n')">
+                                                             :data-tip="row.quotaInfo.slice(maxVisible).map(q => `${Redact.email(q.fullEmail)} (${q.displayPct}%)` + (q.thresholdPct > 0 ? ` · min: ${q.thresholdPct}%` : '')).join('\n')">
                                                             <div class="flex h-2.5 w-2.5 cursor-help items-center justify-center rounded-[2px] border border-hairline-2 bg-surface-3 transition-colors hover:bg-hairline-2">
                                                                 <span class="text-[6px] font-bold leading-none text-ink-3"
                                                                       x-text="`+${row.quotaInfo.length - maxVisible}`"></span>

@@ -272,6 +272,7 @@ document.addEventListener('alpine:init', () => {
                 const quotaInfo = [];
                 let minQuota = 100;
                 let totalQuotaSum = 0;
+                let rawQuotaSum = 0;
                 let validAccountCount = 0;
                 let minResetTime = null;
                 let maxEffectiveThreshold = 0;
@@ -284,11 +285,13 @@ document.addEventListener('alpine:init', () => {
                     const limit = acc.limits?.[modelId];
                     if (!limit) return;
 
-                    const pct = limit.remainingFraction !== null ? Math.round(limit.remainingFraction * 100) : 0;
+                    const rawPct = (limit.remainingFraction ?? 0) * 100;
+                    const pct = Math.round(rawPct);
                     minQuota = Math.min(minQuota, pct);
 
-                    // Accumulate for average
+                    // Keep integer sorting/filtering separate from the displayed average.
                     totalQuotaSum += pct;
+                    rawQuotaSum += rawPct;
                     validAccountCount++;
 
                     if (limit.resetTime && (!minResetTime || new Date(limit.resetTime) < new Date(minResetTime))) {
@@ -312,6 +315,7 @@ document.addEventListener('alpine:init', () => {
                         email: acc.email.split('@')[0],
                         fullEmail: acc.email,
                         pct: pct,
+                        displayPct: window.utils.roundQuotaPercent(rawPct),
                         resetTime: limit.resetTime,
                         thresholdPct: Math.round(effective * 100),
                         thresholdSource
@@ -333,6 +337,7 @@ document.addEventListener('alpine:init', () => {
                     family,
                     minQuota,
                     avgQuota, // Added Average Quota
+                    displayAvgQuota: window.utils.roundQuotaPercent(rawQuotaSum / validAccountCount),
                     minResetTime,
                     resetIn: minResetTime ? window.utils.formatTimeUntil(minResetTime) : '-',
                     quotaInfo,
@@ -418,7 +423,7 @@ document.addEventListener('alpine:init', () => {
                     if (acc.enabled === false) return;
                     const limit = acc.limits?.[modelId];
                     if (!limit) return;
-                    const pct = limit.remainingFraction !== null ? Math.round(limit.remainingFraction * 100) : 0;
+                    const pct = (limit.remainingFraction ?? 0) * 100;
                     quotaInfo.push({ pct });
                 });
 

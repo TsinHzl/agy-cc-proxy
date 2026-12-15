@@ -15,6 +15,10 @@ window.utils = {
         return { response };
     },
 
+    roundQuotaPercent(percent) {
+        return Math.round((percent + percent * Number.EPSILON) * 1000) / 1000;
+    },
+
     formatTimeUntil(isoTime) {
         const store = Alpine.store('global');
         const diff = new Date(isoTime) - new Date();
