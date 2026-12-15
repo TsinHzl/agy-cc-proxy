@@ -1,0 +1,29 @@
+src/format/request-converter.js
+  db87b42e693f759e 105-106,191-194,372-374,378,425,427
+src/cloudcode/message-handler.js
+  db87b42e693f759e 18,167
+src/constants.js
+  db87b42e693f759e 275,285-288,292-316
+tests/test-effort.cjs
+  db87b42e693f759e 4,145-146,176-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "fa11bb684fc6ede52c30470139270314234ac647",
+  "prompts": {
+    "db87b42e693f759e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1b5db08-4769-494e-b853-4fe1dd0ba330",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 107,
+      "total_deletions": 16,
+      "accepted_lines": 107,
+      "overriden_lines": 0
+    }
+  }
+}
