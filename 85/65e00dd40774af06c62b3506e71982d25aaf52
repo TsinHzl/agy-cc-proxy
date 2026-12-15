@@ -1,0 +1,39 @@
+public/js/data-store.js
+  db87b42e693f759e 275,288-289,292,294,318,340,426
+public/views/accounts.html
+  db87b42e693f759e 746
+public/views/dashboard.html
+  db87b42e693f759e 219-220,234,239-240,257
+public/views/models.html
+  db87b42e693f759e 325,359,395,397,399,442,451,563,597,633,635,637,680,689
+public/js/components/account-manager.js
+  db87b42e693f759e 283,286,293,295,520
+tests/test-model-quota-bars.cjs
+  db87b42e693f759e 42-62,64
+public/js/utils.js
+  db87b42e693f759e 18-21
+tests/test-account-quota-groups.cjs
+  db87b42e693f759e 15,18-19,55,85,87-94,101,104,111
+public/js/components/dashboard/charts.js
+  db87b42e693f759e 213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.20",
+  "base_commit_sha": "8565e00dd40774af06c62b3506e71982d25aaf52",
+  "prompts": {
+    "db87b42e693f759e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1b5db08-4769-494e-b853-4fe1dd0ba330",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "TsinHzl <tsinhzl@icloud.com>",
+      "messages": [],
+      "total_additions": 78,
+      "total_deletions": 42,
+      "accepted_lines": 78,
+      "overriden_lines": 0
+    }
+  }
+}
